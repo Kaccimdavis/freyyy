@@ -177,8 +177,9 @@ export async function POST(req: NextRequest) {
     let scanLockAcquired = false;
     let additions: (typeof alerts.$inferInsert)[] = [];
     try {
-      await scanLock.query("SELECT pg_advisory_lock($1)", [741852963]);
-      scanLockAcquired = true;
+      const lockResult = await scanLock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852963]);
+      scanLockAcquired = lockResult.rows[0]?.locked === true;
+      if (!scanLockAcquired) return NextResponse.json({ error: "Alert scan already running. Retry shortly." }, { status: 409 });
       const existing = candidates.length ? await db.select({ title: alerts.title }).from(alerts).where(and(eq(alerts.userId, user.id), inArray(alerts.title, candidates.map((row) => row.title)), gte(alerts.createdAt, new Date(Date.now() - 60 * 60_000)))) : [];
       const alreadyShown = new Set(existing.map((row) => row.title));
       additions = candidates.filter((row) => !alreadyShown.has(row.title)).slice(0, 4);
