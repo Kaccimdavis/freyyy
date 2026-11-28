@@ -27,7 +27,7 @@ const MARKET_META: Record<string, [string, string, number]> = {
   US500: ["US500", "S&P 500", 2], NAS100: ["NAS100", "Nasdaq 100", 2], US30: ["US30", "Dow Jones", 2], DXY: ["DXY", "US dollar index", 3],
 };
 const marketName = (symbol: string) => MARKET_META[symbol] ?? ([symbol, "", 2] as const);
-const compactPips = (value: number) => `${value > 0 ? "+" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)} pips`;
+const compactPips = (value: number) => `${value > 0 ? "+" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}`;
 const countdown = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
@@ -228,7 +228,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
   return <div className="freyr-primary-view">
     <PageHero title="Freyr" actions={<>
       <span title="Gold reference feed" className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[9.5px] font-bold tracking-[0.08em] uppercase whitespace-nowrap sm:text-[10px]", gold.status === "UNAVAILABLE" || !gold.status ? "border-bear/30 bg-bear/8 text-bear" : "border-outline bg-elevated text-ink-secondary")}>
-        <span className="size-[5px] shrink-0 rounded-full bg-current" aria-hidden="true" />{formatDataStatus(gold.status)}
+        <span className="size-[5px] shrink-0 rounded-full bg-current" aria-hidden="true" />{gold.status?.toUpperCase() === "LIVE" ? null : formatDataStatus(gold.status)}
       </span>
       <button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>
       {navigation}
