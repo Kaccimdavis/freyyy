@@ -28,6 +28,13 @@ export interface FootprintConfluenceSettings {
   deltaAbsorption: boolean;
 }
 
+export const DEFAULT_FOOTPRINT_CONFLUENCES: FootprintConfluenceSettings = {
+  deltaFlip: false,
+  deltaSurge: false,
+  deltaTransition: false,
+  deltaAbsorption: false,
+};
+
 export interface ChartPreferences {
   showVolume: boolean;
   showSessions: boolean;
