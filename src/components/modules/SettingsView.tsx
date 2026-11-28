@@ -211,6 +211,34 @@ export function SettingsView({
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!prefs?.browserEnabled || !("Notification" in window) || Notification.permission !== "granted" ||
+        !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    let cancelled = false;
+    void (async () => {
+      const keyResponse = await fetch("/api/push/public-key", { cache: "no-store" });
+      const keyData = await keyResponse.json();
+      if (!keyResponse.ok || !keyData.publicKey) return;
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        const padding = "=".repeat((4 - (keyData.publicKey.length % 4)) % 4);
+        const raw = atob((keyData.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
+        const applicationServerKey = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      }
+      if (!cancelled) {
+        await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subscription),
+        });
+      }
+    })().catch((error) => console.error("Background push registration failed:", error));
+    return () => { cancelled = true; };
+  }, [prefs?.browserEnabled]);
+
   const patch = async (body: Record<string, unknown>, successText: string) => {
     setErr(null); setMsg(null);
     try {
