@@ -5,6 +5,7 @@ import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Button, cleanCopy, DirectionBadge, ErrorBanner, INPUT_CLS, KpiStat, LABEL_CLS, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatMonthLabel, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, nextSignalStatuses, statusLabel, type SignalStatus } from "@/lib/signal-policy";
 import { calendarDay, summarizePerformance, type PerformanceEntry } from "@/lib/performance";
+import { getInstrument } from "@/lib/market-data";
 import { MarketWatch, type MarketPulse } from "./MarketWatch";
 
 interface AuditEvent { id: number; eventType: string; newStatus: string; observedPrice: number | null; note: string; createdAt: string }
@@ -26,9 +27,7 @@ const MARKET_META: Record<string, [string, string, number]> = {
   US500: ["US500", "S&P 500", 2], NAS100: ["NAS100", "Nasdaq 100", 2], US30: ["US30", "Dow Jones", 2], DXY: ["DXY", "US dollar index", 3],
 };
 const marketName = (symbol: string) => MARKET_META[symbol] ?? ([symbol, "", 2] as const);
-const compactUsd = (value: number) => Math.abs(value) < 10_000
-  ? formatCurrency(value, true).replace(/\.00$/, "")
-  : `${value < 0 ? "-" : "+"}$${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(value))}`;
+const compactPips = (value: number) => `${value > 0 ? "+" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)} pips`;
 const countdown = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
@@ -130,10 +129,22 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
   }, [revision]);
   const today = calendarDay(now, timezone);
   const month = today.slice(0, 7);
-  const performance = useMemo(() => journal ? summarizePerformance(journal.entries.filter((trade) => {
-    const day = calendarDay(trade.tradedAt, timezone);
-    return day.startsWith(month) && day <= today;
-  })) : undefined, [journal, month, today, timezone]);
+  const performance = useMemo(() => {
+    if (!journal) return undefined;
+    const entries = journal.entries.filter((trade) => {
+      const day = calendarDay(trade.tradedAt, timezone);
+      return day.startsWith(month) && day <= today;
+    });
+    const summary = summarizePerformance(entries);
+    const netPips = entries.reduce((total, trade) => {
+      const pipSize = getInstrument(trade.symbol).pipSize;
+      const priceMove = trade.direction.toUpperCase() === "SELL"
+        ? trade.entryPrice - trade.exitPrice
+        : trade.exitPrice - trade.entryPrice;
+      return total + priceMove / pipSize;
+    }, 0);
+    return { ...summary, netPips };
+  }, [journal, month, today, timezone]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -226,7 +237,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
       <div className="freyr-section-caption"><SectionLabel>{formatMonthLabel(month)}</SectionLabel><SectionLabel>Performance</SectionLabel><SectionLabel>Month to date</SectionLabel></div>
       <div className="grid grid-cols-3 gap-2">
         <KpiStat label="Win rate" value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" featured />
-        <KpiStat label="Net P&L" value={performance ? compactUsd(performance.net) : "—"} tone={performance?.net ? performance.net > 0 ? "bull" : "bear" : "neutral"} featured />
+        <KpiStat label="Net Pips" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} featured />
         <KpiStat label="Trades" value={performance?.trades ?? "—"} featured />
       </div>
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
