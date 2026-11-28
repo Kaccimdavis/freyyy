@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import webpush from "web-push";
-import { and, eq, gte, inArray, isNull } from "drizzle-orm";
-import { db } from "@/db";
-import { alerts, pushSubscriptions, signals, users } from "@/db/schema";
+import { and, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { db, pool } from "@/db";
+import { alerts, pushDeliveries, pushSubscriptions, signals, users } from "@/db/schema";
 import {
   classifyVolatility,
   computeAtr,
@@ -34,6 +34,17 @@ export async function GET(req: NextRequest) {
   const vapidSubject = process.env.VAPID_SUBJECT || "mailto:support@freyrai.com";
   const pushConfigured = Boolean(vapidPublic && vapidPrivate);
   if (pushConfigured) webpush.setVapidDetails(vapidSubject, vapidPublic!, vapidPrivate!);
+
+  const lockClient = await pool.connect();
+  let lockAcquired = false;
+  try {
+    const lockResult = await lockClient.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852963]);
+    lockAcquired = lockResult.rows[0]?.locked === true;
+    if (!lockAcquired) return NextResponse.json({ error: "Alert scan already running." }, { status: 409 });
+  } catch (error) {
+    lockClient.release();
+    throw error;
+  }
 
   try {
     const [allUsers, m15, calendar] = await Promise.all([
@@ -139,8 +150,7 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // Also deliver alerts created by the foreground scanner while the app was open.
-      // A recent alert is marked only after all active device subscriptions were attempted.
+      // Re-read current preferences at delivery time; disabled categories are never pushed.
       if (pushConfigured && prefs?.browserEnabled) {
         const [subscriptions, pendingAlerts] = await Promise.all([
           db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id)),
@@ -150,35 +160,74 @@ export async function GET(req: NextRequest) {
             gte(alerts.createdAt, new Date(now - 10 * 60_000)),
           )),
         ]);
+        const categoryEnabled: Record<string, boolean> = {
+          SIGNAL: prefs.newSignals ?? true,
+          ENTRY_ZONE: prefs.entryZone ?? true,
+          LIQUIDITY_SWEEP: prefs.liquiditySweeps ?? true,
+          STRUCTURE: prefs.bosChoch ?? true,
+          ECONOMIC: prefs.economicEvents ?? true,
+          SL_TP: prefs.slTpHits ?? true,
+          VOLATILITY: prefs.volatility ?? true,
+          INVALIDATION: prefs.invalidations ?? true,
+          SYSTEM: prefs.systemErrors ?? true,
+          FEED: prefs.systemErrors ?? true,
+        };
         for (const alert of pendingAlerts) {
-          if (!subscriptions.length) break;
+          if (!categoryEnabled[alert.category]) {
+            await db.update(alerts).set({ pushSentAt: new Date() }).where(and(eq(alerts.id, alert.id), isNull(alerts.pushSentAt)));
+            continue;
+          }
+          if (!subscriptions.length) continue;
           let retryNeeded = false;
-          const payload = JSON.stringify({
-            title: alert.title,
-            body: alert.message,
-            tag: `freyr-alert-${alert.id}`,
-            url: "/#alerts",
-          });
           for (const subscription of subscriptions) {
+            const [created] = await db.insert(pushDeliveries).values({
+              alertId: alert.id, endpoint: subscription.endpoint, status: "SENDING", claimedAt: new Date(),
+            }).onConflictDoNothing().returning({ alertId: pushDeliveries.alertId });
+            let shouldSend = Boolean(created);
+            if (!shouldSend) {
+              const [claim] = await db.update(pushDeliveries).set({
+                status: "SENDING", claimedAt: new Date(), lastError: null,
+              }).where(and(
+                eq(pushDeliveries.alertId, alert.id),
+                eq(pushDeliveries.endpoint, subscription.endpoint),
+                or(
+                  eq(pushDeliveries.status, "FAILED"),
+                  and(eq(pushDeliveries.status, "SENDING"), lt(pushDeliveries.claimedAt, new Date(now - 2 * 60_000))),
+                ),
+              )).returning({ alertId: pushDeliveries.alertId });
+              shouldSend = Boolean(claim);
+            }
+            if (!shouldSend) continue;
             try {
               await webpush.sendNotification({
                 endpoint: subscription.endpoint,
                 keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-              }, payload, { TTL: 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
+              }, JSON.stringify({
+                title: alert.title, body: alert.message, tag: `freyr-alert-${alert.id}`, url: "/#alerts",
+              }), { TTL: 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
+              await db.update(pushDeliveries).set({ status: "SENT", sentAt: new Date(), lastError: null })
+                .where(and(eq(pushDeliveries.alertId, alert.id), eq(pushDeliveries.endpoint, subscription.endpoint)));
               sentPush++;
             } catch (error) {
               const statusCode = (error as { statusCode?: number }).statusCode;
               if (statusCode === 404 || statusCode === 410) {
                 await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, subscription.endpoint));
+                await db.update(pushDeliveries).set({ status: "SENT", sentAt: new Date(), lastError: null })
+                  .where(and(eq(pushDeliveries.alertId, alert.id), eq(pushDeliveries.endpoint, subscription.endpoint)));
               } else {
                 failedPush++;
                 retryNeeded = true;
+                await db.update(pushDeliveries).set({ status: "FAILED", lastError: String(error).slice(0, 1000) })
+                  .where(and(eq(pushDeliveries.alertId, alert.id), eq(pushDeliveries.endpoint, subscription.endpoint)));
                 console.error("Web Push delivery failed:", statusCode ?? "unknown", error);
               }
             }
           }
           if (!retryNeeded) {
-            await db.update(alerts).set({ pushSentAt: new Date() }).where(eq(alerts.id, alert.id));
+            const incomplete = await db.select({ endpoint: pushDeliveries.endpoint }).from(pushDeliveries)
+              .where(and(eq(pushDeliveries.alertId, alert.id), inArray(pushDeliveries.status, ["FAILED", "SENDING"])));
+            if (!incomplete.length) await db.update(alerts).set({ pushSentAt: new Date() })
+              .where(and(eq(alerts.id, alert.id), isNull(alerts.pushSentAt)));
           }
         }
       }
@@ -192,5 +241,12 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Scheduled alert scan failed:", error);
     return NextResponse.json({ error: "Scheduled alert scan failed." }, { status: 500 });
+  } finally {
+    if (lockAcquired) {
+      try { await lockClient.query("SELECT pg_advisory_unlock($1)", [741852963]); }
+      finally { lockClient.release(); }
+    } else {
+      lockClient.release();
+    }
   }
 }
