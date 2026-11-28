@@ -279,6 +279,21 @@ export function SettingsView({
     }
   };
 
+  const sendPushTest = async () => {
+    if (prefBusy) return;
+    setPrefBusy(true); setErr(null); setMsg(null);
+    try {
+      const response = await fetch("/api/push/test", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Push test failed.");
+      setMsg(`Test notification sent to ${result.sent} device(s). Lock your phone to verify delivery.`);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Push test failed.");
+    } finally {
+      setPrefBusy(false);
+    }
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
@@ -522,6 +537,15 @@ export function SettingsView({
                   <Switch checked={Boolean(prefs[key])} disabled={prefBusy} onChange={(v) => togglePref(key, v)} label={title} />
                 </div>
               ))}
+              {prefs.browserEnabled && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-semibold text-ink">Test background delivery</div>
+                    <div className="text-[10px] text-ink-secondary">Send a real push to this device now</div>
+                  </div>
+                  <Button variant="secondary" size="sm" disabled={prefBusy} onClick={sendPushTest}>Send test</Button>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
                 <div className="min-w-0">
                   <div className="text-[12px] font-semibold text-ink">Product updates & offers</div>
