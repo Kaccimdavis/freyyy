@@ -2,13 +2,13 @@
 
 ## 1. Database
 
-From the project root, with the production Neon connection available in `.env.local`:
+Apply the explicit, idempotent migration to the **Production Neon database**. First verify that `DATABASE_URL` points to the Production database:
 
 ```powershell
-npx drizzle-kit push
+psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f .\database\migrations\0001_background_push.sql
 ```
 
-This adds `push_subscriptions`, `push_deliveries`, and `alerts.push_sent_at`. The delivery table records each alert/device pair so successful devices are not retried when another device fails. Do not run this against a different database by mistake.
+The migration adds `alerts.push_sent_at`, creates `push_subscriptions`, and creates `push_deliveries`. The delivery table records each alert/device pair so successful devices are not retried when another device fails. It does not recreate or delete existing application tables.
 
 ## 2. Generate server secrets
 
