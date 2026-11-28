@@ -40,7 +40,10 @@ export async function GET(req: NextRequest) {
   try {
     const lockResult = await lockClient.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852963]);
     lockAcquired = lockResult.rows[0]?.locked === true;
-    if (!lockAcquired) return NextResponse.json({ error: "Alert scan already running." }, { status: 409 });
+    if (!lockAcquired) {
+      lockClient.release();
+      return NextResponse.json({ error: "Alert scan already running." }, { status: 409 });
+    }
   } catch (error) {
     lockClient.release();
     throw error;
