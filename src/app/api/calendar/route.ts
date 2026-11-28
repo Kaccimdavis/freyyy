@@ -58,7 +58,6 @@ export async function GET(req: NextRequest) {
         cal = { ...secondary, events: secondary.events.filter((event) => isCalendarRelease(event.impact)) };
       }
     }
-    const now = Date.now();
     const highCount = cal.events.filter((e) => e.impact === "High").length;
     const goldCount = cal.events.filter((e) => e.isGoldSensitive).length;
     const nextHigh =
