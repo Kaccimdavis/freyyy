@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, count, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { alerts, signals } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
 import {
@@ -173,10 +173,25 @@ export async function POST(req: NextRequest) {
     const prefs = user.notificationPrefs;
     const enabled: Record<string, boolean> = { FEED: prefs.systemErrors, STRUCTURE: prefs.bosChoch, LIQUIDITY_SWEEP: prefs.liquiditySweeps, VOLATILITY: prefs.volatility, ENTRY_ZONE: prefs.entryZone, ECONOMIC: prefs.economicEvents };
     const candidates = generated.filter((row) => enabled[row.category]);
-    const existing = candidates.length ? await db.select({ title: alerts.title }).from(alerts).where(and(eq(alerts.userId, user.id), inArray(alerts.title, candidates.map((row) => row.title)), gte(alerts.createdAt, new Date(Date.now() - 60 * 60_000)))) : [];
-    const alreadyShown = new Set(existing.map((row) => row.title));
-    const additions = candidates.filter((row) => !alreadyShown.has(row.title)).slice(0, 4);
-    if (additions.length) await db.insert(alerts).values(additions);
+    const scanLock = await pool.connect();
+    let scanLockAcquired = false;
+    let additions: (typeof alerts.$inferInsert)[] = [];
+    try {
+      const lockResult = await scanLock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852963]);
+      scanLockAcquired = lockResult.rows[0]?.locked === true;
+      if (!scanLockAcquired) return NextResponse.json({ error: "Alert scan already running. Retry shortly." }, { status: 409 });
+      const existing = candidates.length ? await db.select({ title: alerts.title }).from(alerts).where(and(eq(alerts.userId, user.id), inArray(alerts.title, candidates.map((row) => row.title)), gte(alerts.createdAt, new Date(Date.now() - 60 * 60_000)))) : [];
+      const alreadyShown = new Set(existing.map((row) => row.title));
+      additions = candidates.filter((row) => !alreadyShown.has(row.title)).slice(0, 4);
+      if (additions.length) await db.insert(alerts).values(additions);
+    } finally {
+      if (scanLockAcquired) {
+        try { await scanLock.query("SELECT pg_advisory_unlock($1)", [741852963]); }
+        finally { scanLock.release(); }
+      } else {
+        scanLock.release();
+      }
+    }
 
     const updated = await db
       .select()

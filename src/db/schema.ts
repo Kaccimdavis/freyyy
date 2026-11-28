@@ -385,6 +385,7 @@ export const alerts = pgTable("alerts", {
   title: text("title").notNull(),
   message: text("message").notNull(),
   isRead: boolean("is_read").notNull().default(false),
+  pushSentAt: timestamp("push_sent_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -425,3 +426,23 @@ export const systemState = pgTable("system_state", {
   value: jsonb("value").$type<Record<string, unknown>>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (row) => [index("push_subscriptions_user_idx").on(row.userId)]);
+
+export const pushDeliveries = pgTable("push_deliveries", {
+  alertId: integer("alert_id").notNull().references(() => alerts.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().references(() => pushSubscriptions.endpoint, { onDelete: "cascade" }),
+  status: text("status").notNull().default("SENDING"), // SENDING | SENT | FAILED
+  claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  lastError: text("last_error"),
+}, (row) => [uniqueIndex("push_deliveries_alert_endpoint_idx").on(row.alertId, row.endpoint), index("push_deliveries_status_claimed_idx").on(row.status, row.claimedAt)]);
+
