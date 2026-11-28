@@ -35,8 +35,8 @@ function detectFootprintConfluences(deltaBars: DeltaBar[]): FootprintConfluenceR
   const sign = (value: number) => value > 0 ? 1 : value < 0 ? -1 : 0;
   const direction = (value: number): "BULLISH" | "BEARISH" | "NEUTRAL" =>
     value > 0 ? "BULLISH" : value < 0 ? "BEARISH" : "NEUTRAL";
-  const latest = deltaBars.at(-1);
-  const prior = deltaBars.at(-2);
+  const latest = deltaBars[deltaBars.length - 1];
+  const prior = deltaBars[deltaBars.length - 2];
   const last3 = deltaBars.slice(-3);
   const last4 = deltaBars.slice(-4);
   const priceDirection = latest && prior ? sign(latest.close - prior.close) : 0;
