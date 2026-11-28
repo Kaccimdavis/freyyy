@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "Freyr — Trading Intelligence",
   description:
     "Gold-first trading intelligence: institutional order flow, liquidity structure, multi-engine analysis, signals, risk and an honest record of every call.",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Freyr" },
 };
 
 export const viewport: Viewport = {
