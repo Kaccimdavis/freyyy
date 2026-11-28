@@ -8,6 +8,7 @@ on:
       - master
       - feat/asian-session-liquidity-reversal
       - fix/background-push-alerts
+      - fix/background-push-production
 
 jobs:
   validate:
