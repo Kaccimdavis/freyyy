@@ -44,7 +44,7 @@ function detectFootprintConfluences(deltaBars: DeltaBar[]): FootprintConfluenceR
   const flip = Boolean(latest && prior && sign(latest.delta) !== 0 && sign(prior.delta) !== 0 &&
     sign(latest.delta) !== sign(prior.delta) && sign(latest.delta) === priceDirection &&
     Math.abs(latest.delta) >= Math.abs(prior.delta) * 0.75);
-  const flipReading = flip && latest
+  const flipReading: FootprintConfluenceReading = flip && latest
     ? { ...neutral("deltaFlip", "Delta Flip", "Estimated delta reversed sign and the latest candle closed in the new direction."),
         triggered: true, direction: direction(latest.delta), strength: Math.min(90, Math.round(60 + Math.abs(latest.delta) / Math.max(1, latest.totalVolume) * 30)) }
     : neutral("deltaFlip", "Delta Flip", "No sign reversal with matching price response in the latest two bars.");
@@ -54,7 +54,7 @@ function detectFootprintConfluences(deltaBars: DeltaBar[]): FootprintConfluenceR
     Math.abs(last3[1].delta) > Math.abs(last3[0].delta) * 1.08 &&
     Math.abs(last3[2].delta) > Math.abs(last3[1].delta) * 1.08 &&
     sign(last3[2].close - last3[0].close) === surgeSide;
-  const surgeReading = surge
+  const surgeReading: FootprintConfluenceReading = surge
     ? { ...neutral("deltaSurge", "Delta Surge", "Estimated delta magnitude expanded across three consecutive bars with price displacement in the same direction."),
         triggered: true, direction: direction(surgeSide), strength: 75 }
     : neutral("deltaSurge", "Delta Surge", "No three-bar expansion in estimated delta with matching price displacement.");
@@ -65,14 +65,14 @@ function detectFootprintConfluences(deltaBars: DeltaBar[]): FootprintConfluenceR
     Math.abs(transitionBase[1].delta) < Math.abs(transitionBase[0].delta) &&
     Math.abs(transitionBase[2].delta) < Math.abs(transitionBase[1].delta) &&
     sign(latest?.delta ?? 0) === -transitionSide && priceDirection === -transitionSide;
-  const transitionReading = transition
+  const transitionReading: FootprintConfluenceReading = transition
     ? { ...neutral("deltaTransition", "Delta Transition", "Prior-side estimated pressure weakened across three bars before opposite-side pressure emerged with price confirmation."),
         triggered: true, direction: direction(-transitionSide), strength: 72 }
     : neutral("deltaTransition", "Delta Transition", "No weakening pressure sequence followed by a confirmed opposing delta bar.");
 
   const absorptionSide = latest?.absorption === "BULL_ABSORPTION" ? "BULLISH" :
     latest?.absorption === "BEAR_ABSORPTION" ? "BEARISH" : "NEUTRAL";
-  const absorptionReading = absorptionSide !== "NEUTRAL"
+  const absorptionReading: FootprintConfluenceReading = absorptionSide !== "NEUTRAL"
     ? { ...neutral("deltaAbsorption", "Delta Absorption", "High relative volume, a compressed candle body and a defended wick suggest possible absorption; aggressor side is not verified."),
         triggered: true, direction: absorptionSide, strength: 65 }
     : neutral("deltaAbsorption", "Delta Absorption", "No candle-proxy absorption pattern detected on the latest bar.");
