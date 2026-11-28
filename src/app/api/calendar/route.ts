@@ -10,16 +10,21 @@ async function readSnapshot() {
   try {
     const [row] = await db.select().from(systemState).where(eq(systemState.key, SNAPSHOT_KEY)).limit(1);
     const value = row?.value as { events?: unknown; fetchedAt?: unknown } | undefined;
-    const events = Array.isArray(value?.events) ? (value.events as EconomicEvent[]) : [];
+    const now = Date.now();
+    const events = Array.isArray(value?.events)
+      ? (value.events as EconomicEvent[]).filter((event) => Number.isFinite(event.timestamp) && event.timestamp > now)
+      : [];
     return events.length ? { events, fetchedAt: typeof value?.fetchedAt === "string" ? value.fetchedAt : new Date().toISOString() } : null;
   } catch { return null; }
 }
 
 async function writeSnapshot(events: EconomicEvent[]) {
-  if (!events.length) return;
+  const upcoming = events.filter((event) => Number.isFinite(event.timestamp) && event.timestamp > Date.now());
+  if (!upcoming.length) return;
   try {
-    await db.insert(systemState).values({ key: SNAPSHOT_KEY, value: { events, fetchedAt: new Date().toISOString() } })
-      .onConflictDoUpdate({ target: systemState.key, set: { value: { events, fetchedAt: new Date().toISOString() }, updatedAt: new Date() } });
+    const fetchedAt = new Date().toISOString();
+    await db.insert(systemState).values({ key: SNAPSHOT_KEY, value: { events: upcoming, fetchedAt } })
+      .onConflictDoUpdate({ target: systemState.key, set: { value: { events: upcoming, fetchedAt }, updatedAt: new Date() } });
   } catch { /* Snapshot persistence is best-effort. */ }
 }
 
@@ -32,8 +37,17 @@ export async function GET(req: NextRequest) {
       clearMarketCache();
     }
     const feed = await fetchEconomicCalendar();
-    // The calendar intentionally shows only tradable-impact releases and bank holidays.
-    let cal = { ...feed, events: feed.events.filter((event) => isCalendarRelease(event.impact)) };
+    // Show upcoming releases only. The upstream weekly feed includes already-released
+    // events from earlier in the week, so remove them on every request (including cache fallbacks).
+    const now = Date.now();
+    let cal = {
+      ...feed,
+      events: feed.events.filter((event) =>
+        isCalendarRelease(event.impact) &&
+        Number.isFinite(event.timestamp) &&
+        event.timestamp > now
+      ),
+    };
     if (cal.events.length > 0) await writeSnapshot(cal.events);
     else {
       const snapshot = await readSnapshot();
