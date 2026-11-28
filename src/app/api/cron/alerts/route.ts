@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import webpush from "web-push";
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { alerts, pushSubscriptions, signals, users } from "@/db/schema";
 import {
@@ -136,35 +136,52 @@ export async function GET(req: NextRequest) {
         if (additions.length) {
           const inserted = await db.insert(alerts).values(additions).returning();
           createdAlerts += inserted.length;
-          if (pushConfigured && prefs?.browserEnabled) {
-            const subscriptions = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id));
-            for (const alert of inserted) {
-              const payload = JSON.stringify({
-                title: alert.title,
-                body: alert.message,
-                tag: `freyr-alert-${alert.id}`,
-                url: "/#alerts",
-              });
-              for (const subscription of subscriptions) {
-                try {
-                  await webpush.sendNotification({
-                    endpoint: subscription.endpoint,
-                    keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-                  }, payload, { TTL: 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
-                  sentPush++;
-                } catch (error) {
-                  const statusCode = (error as { statusCode?: number }).statusCode;
-                  if (statusCode === 404 || statusCode === 410) {
-                    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, subscription.endpoint));
-                  } else {
-                    failedPush++;
-                    console.error("Web Push delivery failed:", statusCode ?? "unknown", error);
-                  }
-                }
+        }
+      }
+
+      // Also deliver alerts created by the foreground scanner while the app was open.
+      // A recent alert is marked only after all active device subscriptions were attempted.
+      if (pushConfigured && prefs?.browserEnabled) {
+        const [subscriptions, pendingAlerts] = await Promise.all([
+          db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id)),
+          db.select().from(alerts).where(and(
+            eq(alerts.userId, user.id),
+            isNull(alerts.pushSentAt),
+            gte(alerts.createdAt, new Date(now - 10 * 60_000)),
+          )),
+        ]);
+        for (const alert of pendingAlerts) {
+          if (!subscriptions.length) break;
+          let retryNeeded = false;
+          const payload = JSON.stringify({
+            title: alert.title,
+            body: alert.message,
+            tag: `freyr-alert-${alert.id}`,
+            url: "/#alerts",
+          });
+          for (const subscription of subscriptions) {
+            try {
+              await webpush.sendNotification({
+                endpoint: subscription.endpoint,
+                keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+              }, payload, { TTL: 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
+              sentPush++;
+            } catch (error) {
+              const statusCode = (error as { statusCode?: number }).statusCode;
+              if (statusCode === 404 || statusCode === 410) {
+                await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, subscription.endpoint));
+              } else {
+                failedPush++;
+                retryNeeded = true;
+                console.error("Web Push delivery failed:", statusCode ?? "unknown", error);
               }
             }
           }
+          if (!retryNeeded) {
+            await db.update(alerts).set({ pushSentAt: new Date() }).where(eq(alerts.id, alert.id));
+          }
         }
+      }
       }
       scannedUsers++;
     }
