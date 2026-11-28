@@ -8,7 +8,7 @@ From the project root, with the production Neon connection available in `.env.lo
 npx drizzle-kit push
 ```
 
-This adds `push_subscriptions` and `alerts.push_sent_at`. Do not run this against a different database by mistake.
+This adds `push_subscriptions`, `push_deliveries`, and `alerts.push_sent_at`. The delivery table records each alert/device pair so successful devices are not retried when another device fails. Do not run this against a different database by mistake.
 
 ## 2. Generate server secrets
 
@@ -66,3 +66,12 @@ Each browser/device must enable push separately. If using iPhone, add the websit
 Use cron-job.org's **Test run**. A successful response from the endpoint contains `ok: true`, `scannedUsers`, `createdAlerts`, `sentPush`, and `pushConfigured: true`.
 
 If the response is `401`, check the Authorization header. If `pushConfigured` is false, check the VAPID environment variables and redeploy. If `sentPush` is zero, verify that the device has registered a subscription and that its browser notification permission is granted.
+
+
+## Delivery and retry behavior
+
+- A PostgreSQL advisory lock prevents overlapping scheduled scans.
+- Each alert/device pair is claimed and tracked independently. Temporary failures retry on a later scan; expired endpoints (404/410) are removed.
+- Current category preferences and the master browser-notification switch are checked before delivery.
+- Web Push is an at-least-once transport: if the provider accepts a push and the server crashes before recording success, a later retry can still produce a duplicate. The notification tag reduces visible duplicates in supporting browsers, but true exactly-once delivery cannot be guaranteed across that failure window.
+- Keep the cron interval at five minutes. A stale delivery claim older than two minutes can be reclaimed after an interrupted run.
