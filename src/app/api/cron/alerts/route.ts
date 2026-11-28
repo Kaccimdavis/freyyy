@@ -153,8 +153,11 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // Re-read current preferences at delivery time; disabled categories are never pushed.
-      if (pushConfigured && prefs?.browserEnabled) {
+      // Re-read current preferences immediately before delivery; the initial user snapshot may be stale.
+      if (pushConfigured) {
+        const [freshUser] = await db.select({ notificationPrefs: users.notificationPrefs }).from(users).where(eq(users.id, user.id)).limit(1);
+        const deliveryPrefs = freshUser?.notificationPrefs;
+        if (deliveryPrefs?.browserEnabled) {
         const [subscriptions, pendingAlerts] = await Promise.all([
           db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id)),
           db.select().from(alerts).where(and(
@@ -232,6 +235,7 @@ export async function GET(req: NextRequest) {
             if (!incomplete.length) await db.update(alerts).set({ pushSentAt: new Date() })
               .where(and(eq(alerts.id, alert.id), isNull(alerts.pushSentAt)));
           }
+        }
         }
       }
       scannedUsers++;
