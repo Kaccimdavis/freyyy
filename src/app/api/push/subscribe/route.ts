@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const SubscriptionSchema = z.object({
-  endpoint: z.string().url().max(2048),
+  endpoint: z.string().url().max(2048).refine((value) => new URL(value).protocol === "https:", "Push endpoint must use HTTPS."),
   keys: z.object({
     p256dh: z.string().min(20).max(256),
     auth: z.string().min(10).max(128),
