@@ -233,14 +233,50 @@ export function SettingsView({
     setPrefBusy(true); setErr(null);
     try {
       if (key === "browserEnabled" && value) {
-        if (!("Notification" in window)) { setErr("This browser does not support notifications. In-app alerts are still available."); return; }
+        if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+          throw new Error("This browser does not support background push notifications.");
+        }
         const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-        if (permission !== "granted") { setErr("Allow notifications for Freyr in your browser settings to turn them on."); return; }
+        if (permission !== "granted") throw new Error("Allow notifications for Freyr in your browser settings to turn them on.");
+        const keyResponse = await fetch("/api/push/public-key", { cache: "no-store" });
+        const keyData = await keyResponse.json();
+        if (!keyResponse.ok || !keyData.publicKey) throw new Error(keyData.error ?? "Push service is not configured yet.");
+        const registration = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          const padding = "=".repeat((4 - (keyData.publicKey.length % 4)) % 4);
+          const raw = atob((keyData.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
+          const applicationServerKey = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+          subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+        }
+        const saved = await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subscription),
+        });
+        const savedData = await saved.json();
+        if (!saved.ok) throw new Error(savedData.error ?? "Could not save this device's push subscription.");
+      }
+      if (key === "browserEnabled" && !value && "serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          await fetch("/api/push/subscribe", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          });
+          await subscription.unsubscribe();
+        }
       }
       const next = { ...prefs, [key]: value };
       if (await patch({ notificationPrefs: next }, "Notification preferences saved.")) setPrefs(next);
-    } catch { setErr("Couldn’t update notification permissions."); }
-    finally { setPrefBusy(false); }
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Couldn’t update notification permissions.");
+    } finally {
+      setPrefBusy(false);
+    }
   };
 
   const handleAuth = async (e: React.FormEvent) => {
@@ -470,7 +506,7 @@ export function SettingsView({
             <>
               {(
                 [
-                  ["browserEnabled", "Browser notifications", "Desktop alerts while Freyr is open"],
+                  ["browserEnabled", "Background push notifications", "Receive alerts when Freyr is closed or your phone is locked"],
                   ["newSignals", "New signal published", "When the engine releases a call"],
                   ["entryZone", "Entry zone tapped", "When price trades into the published zone"],
                   ["slTpHits", "Targets and stops", "Milestones, targets, stops and expiry"],
