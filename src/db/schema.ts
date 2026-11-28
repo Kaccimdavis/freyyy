@@ -385,6 +385,7 @@ export const alerts = pgTable("alerts", {
   title: text("title").notNull(),
   message: text("message").notNull(),
   isRead: boolean("is_read").notNull().default(false),
+  pushSentAt: timestamp("push_sent_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
