@@ -92,8 +92,8 @@ export function StrategiesView({
     logicType: "liquidity_sweep_bos" as StrategyRuleSet["logicType"],
     indicators: ["Market Structure (BOS/CHoCH)", "ModFlow Volume Delta", "Liquidity Sweep"],
     confirmationsRequired: 3,
-    minConfidence: 68,
-    minRiskReward: 2.2,
+    minConfidence: 70,
+    minRiskReward: 1.8,
     slAtrMultiple: 1.4,
     tpRiskMultiple: 2.3,
     sessionFilters: ["London", "New York"] as string[],
@@ -407,7 +407,7 @@ export function StrategiesView({
             </div>
             <div>
               <label className={LABEL_CLS}>Min Confidence %</label>
-              <input type="number" min={50} max={92} value={form.minConfidence} onChange={(e) => setForm({ ...form, minConfidence: Number(e.target.value) })} className={cn(INPUT_CLS, "font-mono")} />
+              <input type="number" min={70} max={100} value={form.minConfidence} onChange={(e) => setForm({ ...form, minConfidence: Number(e.target.value) })} className={cn(INPUT_CLS, "font-mono")} />
             </div>
             <div>
               <label className={LABEL_CLS}>Min R:R Target</label>

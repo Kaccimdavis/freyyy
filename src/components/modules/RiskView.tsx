@@ -62,7 +62,7 @@ export function RiskView() {
     maxDrawdownPct: "6.0",
     maxDailyTrades: "4",
     maxOpenExposurePct: "2.25",
-    minRiskReward: "2.0",
+    minRiskReward: "1.8",
   });
 
   // Position-sizing & R:R calculator

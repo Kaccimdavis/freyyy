@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { backtestRuns, strategies, type StrategyRuleSet } from "@/db/schema";
+import { backtestRuns, strategies, users, type StrategyRuleSet } from "@/db/schema";
+import { BUILT_IN_STRATEGIES } from "@/lib/strategies";
 import { getActiveUser } from "@/lib/auth";
 import { fetchCandles, getInstrument, type Timeframe } from "@/lib/market-data";
 import { runHistoricalBacktest } from "@/lib/engines/backtester";
@@ -12,15 +13,50 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const { user } = await getActiveUser();
-    const [runs, strats] = await Promise.all([
-      db
-        .select()
-        .from(backtestRuns)
-        .where(eq(backtestRuns.userId, user.id))
-        .orderBy(desc(backtestRuns.createdAt))
-        .limit(20),
-      db.select().from(strategies).where(eq(strategies.userId, user.id)),
-    ]);
+    const runs = await db
+      .select()
+      .from(backtestRuns)
+      .where(eq(backtestRuns.userId, user.id))
+      .orderBy(desc(backtestRuns.createdAt))
+      .limit(20);
+    const strats = await db.transaction(async (tx) => {
+      // Backtesting can be opened directly, so provision the same built-in playbook here too.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
+      const existing = await tx.select({ name: strategies.name }).from(strategies).where(eq(strategies.userId, user.id));
+      const existingNames = new Set(existing.map((row) => row.name));
+      for (const item of BUILT_IN_STRATEGIES) {
+        if (existingNames.has(item.name)) {
+          await tx.update(strategies).set({ minConfidence: 70 })
+            .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), lt(strategies.minConfidence, 70)));
+          await tx.update(strategies).set({ minRiskReward: 1.8 })
+            .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), ne(strategies.minRiskReward, 1.8)));
+        }
+      }
+      const missing = BUILT_IN_STRATEGIES.filter((item) => !existingNames.has(item.name));
+      if (missing.length) {
+        await tx.insert(strategies).values(missing.map((item) => ({
+          userId: user.id,
+          name: item.name,
+          description: item.description,
+          instrument: item.instrument,
+          htfTimeframe: item.htfTimeframe,
+          ltfTimeframe: item.ltfTimeframe,
+          executionTimeframe: item.executionTimeframe,
+          directionBias: item.directionBias,
+          indicators: item.indicators,
+          rules: item.rules,
+          confirmationsRequired: item.confirmationsRequired,
+          minConfidence: item.minConfidence,
+          minRiskReward: item.minRiskReward,
+          sessionFilters: item.sessionFilters,
+          isActive: false,
+          isTested: false,
+          lastBacktestWinRate: null,
+          lastBacktestProfitFactor: null,
+        })));
+      }
+      return tx.select().from(strategies).where(eq(strategies.userId, user.id));
+    });
     return NextResponse.json({ runs, strategies: strats });
   } catch (err) {
     console.error("Backtest GET error:", err);

@@ -54,3 +54,39 @@ export function getMarketScheduleStatus(symbol: string, at: Date | number = new 
     nextOpen: "Sunday 18:00 America/New_York",
   };
 }
+
+export interface WeekendPerformanceSlot {
+  date: string;
+  label: "Morning" | "Evening";
+}
+
+/** A five-minute delivery window supports the existing five-minute background alert scan. */
+export function getWeekendPerformanceSlot(
+  at: Date | number = new Date(),
+  timezone = "Africa/Kampala"
+): WeekendPerformanceSlot | null {
+  const date = at instanceof Date ? at : new Date(at);
+  if (!Number.isFinite(date.getTime())) return null;
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date).map(({ type, value }) => [type, value]));
+    if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
+    if (Number(parts.minute) >= 10) return null;
+    const hour = Number(parts.hour);
+    if (hour !== 8 && hour !== 20) return null;
+    return {
+      date: `${parts.year}-${parts.month}-${parts.day}`,
+      label: hour === 8 ? "Morning" : "Evening",
+    };
+  } catch {
+    return null;
+  }
+}

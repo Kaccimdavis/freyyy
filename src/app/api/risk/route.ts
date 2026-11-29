@@ -25,6 +25,14 @@ export async function GET() {
       const [created] = await db.insert(riskConfigs).values({ userId: user.id }).returning();
       config = created;
     }
+    if (config.minRiskReward === 2.0) {
+      // 2.0 was the old seeded default; migrate it to the agreed 1.8R default.
+      const [updated] = await db.update(riskConfigs)
+        .set({ minRiskReward: 1.8, updatedAt: new Date() })
+        .where(eq(riskConfigs.userId, user.id))
+        .returning();
+      if (updated) config = updated;
+    }
 
     const totalNetPnl = journal.reduce((a, b) => a + b.pnlAmount, 0);
     const todayIso = new Date().toISOString().slice(0, 10);

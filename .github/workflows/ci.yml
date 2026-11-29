@@ -9,6 +9,7 @@ on:
       - feat/asian-session-liquidity-reversal
       - fix/background-push-alerts
       - fix/background-push-production
+      - feature/freyr-publication-weekend-strategies
 
 jobs:
   validate:
@@ -22,5 +23,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm test
       - run: npm run typecheck
       - run: npm run build

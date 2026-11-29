@@ -1,5 +1,6 @@
+export const SIGNAL_MIN_CONFIDENCE = 70;
 export const SIGNAL_MAX_AGE_MS = 3 * 60 * 60_000;
-export const SIGNAL_COOLDOWN_MS = 15 * 60_000;
+export const SIGNAL_COOLDOWN_MS = 10 * 60_000;
 // The partial-target state is retained for previously published signals only.
 export const OPEN_SIGNAL_STATUSES = ["PENDING", "ACTIVE", "TP1_REACHED"] as const;
 export const SIGNAL_STATUSES = [...OPEN_SIGNAL_STATUSES, "TP_HIT", "TP2_REACHED", "SL_HIT", "INVALIDATED", "EXPIRED"] as const;
@@ -31,6 +32,10 @@ export function publishingGate(open: boolean, lastPublishedAt: Date | null, last
   const lastActivity = Math.max(lastPublishedAt?.getTime() ?? 0, lastClosedAt?.getTime() ?? 0);
   const remainingMs = lastActivity > 0 ? Math.max(0, lastActivity + SIGNAL_COOLDOWN_MS - now) : 0;
   return { hasOpen: open, remainingMs, nextAvailableAt: remainingMs > 0 ? new Date(lastActivity + SIGNAL_COOLDOWN_MS).toISOString() : null };
+}
+
+export function meetsMinimumRiskReward(actual: number, minimum: number) {
+  return Number.isFinite(actual) && Number.isFinite(minimum) && actual >= minimum;
 }
 
 export function validSignalLevels(side: "BUY" | "SELL", entry: number, stop: number, target: number) {
