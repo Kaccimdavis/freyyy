@@ -7,7 +7,7 @@ import { getActiveUser } from "@/lib/auth";
 import { runMultiEngineAnalysis } from "@/lib/engines/ai-analyst";
 import { INSTRUMENTS } from "@/lib/market-data";
 import { isExampleSignal, readSignalGate, signalResponse, withSignalWorkspace } from "@/lib/signal-cooldown";
-import { isOpenSignal, isTargetHit, SIGNAL_COOLDOWN_MS, SIGNAL_MIN_CONFIDENCE, validSignalLevels } from "@/lib/signal-policy";
+import { isOpenSignal, isTargetHit, SIGNAL_COOLDOWN_MS, SIGNAL_MIN_CONFIDENCE, meetsMinimumRiskReward, validSignalLevels } from "@/lib/signal-policy";
 import { fetchSignalQuotes } from "@/lib/signal-quotes";
 import { getMarketScheduleStatus, isMarketWeekendClosed } from "@/lib/market-schedule";
 
@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
     if (!validSignalLevels(candidate.direction === "BUY" ? "BUY" : "SELL", candidate.entryPrice, candidate.stopLoss, candidate.takeProfit) || !Number.isFinite(candidate.riskReward)) {
       return NextResponse.json({ error: "Stop loss and take profit must be on opposite sides of the entry." }, { status: input.mode === "ai" ? 422 : 400 });
     }
-    if (candidate.riskReward < minRiskReward) {
+    if (!meetsMinimumRiskReward(candidate.riskReward, minRiskReward)) {
       return NextResponse.json({
         error: `Signal R:R is below the configured minimum of 1:${minRiskReward.toFixed(2)}. No signal was published.`,
         riskReward: candidate.riskReward,
