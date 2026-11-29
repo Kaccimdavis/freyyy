@@ -71,8 +71,8 @@ test("adaptive TP expands with momentum while respecting minimum R and liquidity
   assert.ok(weak && strong);
   assert.ok(strong.takeProfit > weak.takeProfit);
   assert.ok(weak.riskReward >= 1.5);
-  const capped = calculateAdaptiveTakeProfit({ side: "BUY", entry: 4000, stopLoss: 3990, atr: 10, momentumScore: 90, volatilityPct: 0.25, opposingLiquidity: 4040, minRiskReward: 1.5 });
-  assert.equal(capped?.takeProfit, 4040);
+  const capped = calculateAdaptiveTakeProfit({ side: "BUY", entry: 4000, stopLoss: 3990, atr: 10, momentumScore: 90, volatilityPct: 0.25, opposingLiquidity: 4020, minRiskReward: 1.5 });
+  assert.equal(capped?.takeProfit, 4020);
   assert.equal(capped?.constrainedByLiquidity, true);
 });
 test("adaptive TP validates direction and supports sell targets", () => {
