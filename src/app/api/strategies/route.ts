@@ -50,6 +50,62 @@ const CreateStrategySchema = z.object({
 export async function GET() {
   try {
     const { user } = await getActiveUser();
+    const existingStrategies = await db.select({ name: strategies.name }).from(strategies).where(eq(strategies.userId, user.id));
+    const existingNames = new Set(existingStrategies.map((item) => item.name));
+    const builtIns = [
+      {
+        name: "London Sweep & BOS Continuation",
+        description: "London and New York session setup: sweep prior liquidity, reclaim the level, then confirm a structural break with EMA and directional delta alignment.",
+        indicators: ["Session High/Low", "Liquidity Sweep", "Market Structure (BOS/CHoCH)", "EMA 20/50", "ModFlow Volume Delta"],
+        minRiskReward: 1.8,
+        rules: {
+          entryConditions: ["Sweep a recent session high or low and close back through the level.", "Require a confirming BOS close in the reversal direction.", "Require EMA and directional delta alignment."],
+          exitConditions: ["Stop beyond the sweep extreme with ATR buffer.", "Target opposing liquidity with a minimum 1.8R."],
+          confirmations: ["London or New York session.", "Confirmed liquidity sweep and BOS.", "EMA trend and delta agree."],
+          invalidationConditions: ["Price closes beyond the sweep extreme.", "Delta contradicts the proposed direction."],
+          logicType: "liquidity_sweep_bos" as const, slAtrMultiple: 1.4, tpRiskMultiple: 1.8,
+          emaFast: 12, emaSlow: 30, requireOrderFlow: true, requireLiquiditySweep: true, requireStructureShift: true,
+        },
+      },
+      {
+        name: "Session Range Liquidity Reversal",
+        description: "Reverses a decisive sweep of the established session range when price reclaims the boundary and directional delta confirms the rejection.",
+        indicators: ["Session High/Low", "Liquidity Sweep", "ModFlow Volume Delta", "ATR Volatility"],
+        minRiskReward: 1.8,
+        rules: {
+          entryConditions: ["Sweep the established session range high or low.", "Close back inside the range with a directional rejection candle.", "Confirm with matching delta."],
+          exitConditions: ["Stop beyond the sweep extreme with ATR buffer.", "Target the opposite side of the range or next liquidity pool."],
+          confirmations: ["London or New York session.", "Range boundary sweep and reclaim.", "Directional candle and delta confirmation."],
+          invalidationConditions: ["Price accepts outside the swept range boundary.", "Delta loses directional confirmation."],
+          logicType: "session_range_reversal" as const, slAtrMultiple: 1.4, tpRiskMultiple: 1.8,
+          emaFast: 12, emaSlow: 30, requireOrderFlow: true, requireLiquiditySweep: true, requireStructureShift: false,
+        },
+      },
+      {
+        name: "M15 FVG + ModFlow Absorption Pullback",
+        description: "Trades a 15-minute fair-value-gap mitigation only when the pullback shows aligned wick and relative-volume absorption evidence. OHLCV is a proxy, not direct order-book proof.",
+        indicators: ["Fair Value Gaps", "ModFlow Absorption", "ModFlow Volume Delta", "EMA 20/50"],
+        minRiskReward: 1.8,
+        rules: {
+          entryConditions: ["Identify a valid M15 fair-value gap in the EMA trend direction.", "Wait for price to mitigate the gap.", "Require aligned rejection wick and elevated relative volume as an absorption proxy."],
+          exitConditions: ["Stop beyond the FVG invalidation point with ATR buffer.", "Target next opposing liquidity with a minimum 1.8R."],
+          confirmations: ["London or New York session.", "M15 FVG mitigation.", "EMA alignment and volume/wick absorption proxy."],
+          invalidationConditions: ["A candle closes through the far edge of the FVG.", "Absorption proxy or trend alignment disappears."],
+          logicType: "fvg_absorption_pullback" as const, slAtrMultiple: 1.4, tpRiskMultiple: 1.8,
+          emaFast: 12, emaSlow: 30, requireOrderFlow: true, requireLiquiditySweep: false, requireStructureShift: false,
+        },
+      },
+    ];
+    for (const builtIn of builtIns) {
+      if (existingNames.has(builtIn.name)) continue;
+      await db.insert(strategies).values({
+        userId: user.id, name: builtIn.name, description: builtIn.description, instrument: "XAUUSD",
+        htfTimeframe: "1h", ltfTimeframe: "15m", executionTimeframe: "5m", directionBias: "BOTH",
+        indicators: builtIn.indicators, rules: builtIn.rules, confirmationsRequired: 3,
+        minConfidence: 70, minRiskReward: builtIn.minRiskReward, sessionFilters: ["London", "New York"],
+        isActive: false, isTested: false,
+      });
+    }
     const [list, journal, sigs] = await Promise.all([
       db
         .select()
