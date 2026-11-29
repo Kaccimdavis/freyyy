@@ -117,7 +117,7 @@ export async function runMultiEngineAnalysis(params: {
   const inst = getInstrument(params.symbol ?? "XAUUSD");
   const symbol = inst.symbol;
   const dec = inst.decimals;
-  const threshold = Math.min(95, Math.max(80, params.confidenceThreshold ?? 80));
+  const threshold = Math.min(100, Math.max(70, params.confidenceThreshold ?? 70));
   const minRr = Math.max(1.2, params.minRiskReward ?? 1.8);
 
   // Run interconnected live engines in parallel
@@ -373,7 +373,7 @@ export async function runMultiEngineAnalysis(params: {
   const confidenceScore =
     direction === "NEUTRAL"
       ? Math.max(32, Math.min(54, 42 + Math.round(Math.abs(netDirectional) * 0.4)))
-      : Math.max(28, Math.min(92, 34 + alignmentBonus + magnitudeScore + macroPenalty + bookBonus));
+      : Math.max(28, Math.min(100, 34 + alignmentBonus + magnitudeScore + macroPenalty + bookBonus));
 
   // Derive realistic execution levels anchored to structure, order blocks, FVGs, liquidity pools, and ATR
   const isLong = direction !== "BEARISH";
