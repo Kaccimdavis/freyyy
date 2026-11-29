@@ -105,35 +105,29 @@ export function sanitizeUser<T extends { passwordHash?: string }>(u: T): Omit<T,
   return copy;
 }
 
+export class AuthenticationRequiredError extends Error {
+  constructor() {
+    super("Authentication required");
+    this.name = "AuthenticationRequiredError";
+  }
+}
+
 /**
- * Returns the authenticated user from the HTTP-only session cookie, or seamlessly resolves
- * the seeded default FREYR operator workspace (after running idempotent seed) so first-time
- * visitors can immediately operate the full institutional platform without a blocking gate.
+ * Resolves only a valid, unexpired server-side session. A seeded operator is
+ * platform bootstrap data, never an authenticated identity or guest session.
  */
 export async function getActiveUser() {
-  try {
-    const store = await cookies();
-    const raw = store.get(SESSION_COOKIE)?.value;
-    if (raw) {
-      const hashed = hashToken(raw);
-      const found = await db
-        .select({ user: users })
-        .from(authSessions)
-        .innerJoin(users, eq(authSessions.userId, users.id))
-        .where(and(eq(authSessions.tokenHash, hashed), gt(authSessions.expiresAt, new Date())))
-        .limit(1);
-      if (found[0]?.user) {
-        return { user: found[0].user, isAuthenticated: true };
-      }
-    }
-  } catch {
-    // Fallback to default operator workspace during edge/static calls
-  }
+  const store = await cookies();
+  const raw = store.get(SESSION_COOKIE)?.value;
+  if (!raw) throw new AuthenticationRequiredError();
 
-  const { ensureSeeded } = await import("@/db/seed");
-  const seeded = await ensureSeeded();
-  // Bootstrap is cached, not the mutable profile. Read notification and theme changes on every request.
-  const [defaultUser] = await db.select().from(users).where(eq(users.id, seeded.id)).limit(1);
-  if (!defaultUser) throw new Error("Desk workspace unavailable");
-  return { user: defaultUser, isAuthenticated: false };
+  const found = await db
+    .select({ user: users })
+    .from(authSessions)
+    .innerJoin(users, eq(authSessions.userId, users.id))
+    .where(and(eq(authSessions.tokenHash, hashToken(raw)), gt(authSessions.expiresAt, new Date())))
+    .limit(1);
+
+  if (!found[0]?.user) throw new AuthenticationRequiredError();
+  return { user: found[0].user, isAuthenticated: true as const };
 }
