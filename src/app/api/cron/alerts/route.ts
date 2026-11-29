@@ -13,6 +13,7 @@ import {
 } from "@/lib/market-data";
 import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
 import { expireDueSignals } from "@/lib/signal-cooldown";
+import { getWeekendPerformanceSlot, isMarketWeekendClosed } from "@/lib/market-schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,13 +51,17 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [allUsers, m15, calendar] = await Promise.all([
-      db.select().from(users),
+    const now = Date.now();
+    const weekendClosed = isMarketWeekendClosed("XAUUSD", new Date(now));
+    const allUsers = await db.select().from(users);
+    // Do not even poll the live gold market feeds during the weekend closure.
+    const marketData = weekendClosed ? null : await Promise.all([
       fetchCandles("XAUUSD", "15m"),
       fetchEconomicCalendar(),
     ]);
-    const feedHealth = getFeedHealth();
-    const now = Date.now();
+    const m15 = marketData?.[0] ?? null;
+    const calendar = marketData?.[1] ?? null;
+    const feedHealth = weekendClosed ? [] : getFeedHealth();
     let scannedUsers = 0;
     let createdAlerts = 0;
     let sentPush = 0;
@@ -70,6 +75,7 @@ export async function GET(req: NextRequest) {
         db.select().from(signals).where(eq(signals.userId, user.id)),
       ]);
 
+      if (!weekendClosed && m15 && calendar) {
       if (m15.status === "UNAVAILABLE") {
         generated.push({
           userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "XAUUSD",
@@ -110,7 +116,7 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      const upcoming = calendar.events.find((event) =>
+      const upcoming = calendar!.events.find((event) =>
         event.impact === "High" && event.isGoldSensitive && event.timestamp > now && event.timestamp <= now + 12 * 3600_000
       );
       if (upcoming) {
@@ -129,14 +135,55 @@ export async function GET(req: NextRequest) {
           message: health.lastError ?? "Upstream feed temporarily unreachable.",
         });
       }
+      }
+
+      // Weekend reports are sent only to users who have enabled browser push.
+      const reportTimezone = user.timezone && user.timezone !== "UTC" ? user.timezone : "Africa/Kampala";
+      const reportSlot = weekendClosed ? getWeekendPerformanceSlot(new Date(now), reportTimezone) : null;
+      if (reportSlot && prefs?.browserEnabled) {
+        const title = `Weekly Gold Performance · ${reportSlot.label} · ${reportSlot.date}`;
+        const [existingReport] = await db.select({ id: alerts.id }).from(alerts)
+          .where(and(eq(alerts.userId, user.id), eq(alerts.title, title))).limit(1);
+        if (!existingReport) {
+          const weekStart = new Date(now - 7 * 24 * 60 * 60_000);
+          const weeklyRows = await db.select({
+            status: signals.status,
+            riskReward: signals.riskReward,
+            dataStatus: signals.dataStatus,
+            fingerprint: signals.fingerprint,
+          }).from(signals).where(and(
+            eq(signals.userId, user.id),
+            gte(signals.publishedAt, weekStart),
+            inArray(signals.status, ["TP_HIT", "TP2_REACHED", "SL_HIT"]),
+          ));
+          const resolved = weeklyRows.filter((row) => row.dataStatus !== "SIMULATED" && !row.fingerprint.startsWith("seed-"));
+          const wins = resolved.filter((row) => row.status === "TP_HIT" || row.status === "TP2_REACHED");
+          const losses = resolved.filter((row) => row.status === "SL_HIT");
+          const closedCount = wins.length + losses.length;
+          const winRate = closedCount ? Math.round((wins.length / closedCount) * 100) : null;
+          const netR = wins.reduce((sum, row) => sum + row.riskReward, 0) - losses.length;
+          const message = closedCount
+            ? `Last 7 days: ${closedCount} resolved live signals · ${wins.length} wins / ${losses.length} losses · win rate ${winRate}% · net ${netR >= 0 ? "+" : ""}${netR.toFixed(2)}R.`
+            : "No resolved live gold signals in the last 7 days. New weekend market alerts are paused.";
+          await db.insert(alerts).values({
+            userId: user.id,
+            category: "WEEKLY_PERFORMANCE",
+            severity: "INFO",
+            symbol: "XAUUSD",
+            title,
+            message,
+          });
+          createdAlerts++;
+        }
+      }
 
       const enabled: Record<string, boolean> = {
-        FEED: prefs?.systemErrors ?? true,
-        STRUCTURE: prefs?.bosChoch ?? true,
-        LIQUIDITY_SWEEP: prefs?.liquiditySweeps ?? true,
-        VOLATILITY: prefs?.volatility ?? true,
-        ENTRY_ZONE: prefs?.entryZone ?? true,
-        ECONOMIC: prefs?.economicEvents ?? true,
+        FEED: !weekendClosed && (prefs?.systemErrors ?? true),
+        STRUCTURE: !weekendClosed && (prefs?.bosChoch ?? true),
+        LIQUIDITY_SWEEP: !weekendClosed && (prefs?.liquiditySweeps ?? true),
+        VOLATILITY: !weekendClosed && (prefs?.volatility ?? true),
+        ENTRY_ZONE: !weekendClosed && (prefs?.entryZone ?? true),
+        ECONOMIC: !weekendClosed && (prefs?.economicEvents ?? true),
       };
       const candidates = generated.filter((row) => enabled[row.category]);
       if (candidates.length) {
@@ -176,7 +223,8 @@ export async function GET(req: NextRequest) {
           VOLATILITY: prefs.volatility ?? true,
           INVALIDATION: prefs.invalidations ?? true,
           SYSTEM: prefs.systemErrors ?? true,
-          FEED: prefs.systemErrors ?? true,
+          FEED: !weekendClosed && (prefs.systemErrors ?? true),
+          WEEKLY_PERFORMANCE: true,
         };
         for (const alert of pendingAlerts) {
           if (!categoryEnabled[alert.category]) {
