@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { alerts } from "@/db/schema";
-import { getActiveUser } from "@/lib/auth";
+import { AuthenticationRequiredError, getActiveUser } from "@/lib/auth";
+import AuthGate from "@/components/AuthGate";
 import type { Timeframe } from "@/lib/market-data";
 import type { AppearanceMode } from "@/db/schema";
 import { FreyrShell } from "@/components/FreyrShell";
@@ -20,8 +21,16 @@ export default async function HomePage() {
   let appearance: AppearanceMode = "dark";
   let useDeviceAppearance = true;
 
+  let authenticated;
   try {
-    const { user, isAuthenticated } = await getActiveUser();
+    authenticated = await getActiveUser();
+  } catch (err) {
+    if (err instanceof AuthenticationRequiredError) return <AuthGate />;
+    throw err;
+  }
+
+  try {
+    const { user, isAuthenticated } = authenticated;
     timezone = user.timezone || "UTC";
     defaultSymbol = user.defaultSymbol || "XAUUSD";
     defaultTimeframe = (user.defaultTimeframe as Timeframe) || "15m";
