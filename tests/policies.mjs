@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOpenSignal, isTargetHit, signalPriceOutcome, nextSignalStatuses, publishingGate, SIGNAL_COOLDOWN_MS, SIGNAL_MIN_CONFIDENCE, SIGNAL_MAX_AGE_MS, signalDeadline, validSignalLevels } from "../src/lib/signal-policy.ts";
+import { isOpenSignal, isTargetHit, signalPriceOutcome, nextSignalStatuses, publishingGate, SIGNAL_COOLDOWN_MS, SIGNAL_MIN_CONFIDENCE, SIGNAL_MAX_AGE_MS, meetsMinimumRiskReward, signalDeadline, validSignalLevels } from "../src/lib/signal-policy.ts";
 import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
 
 const start = new Date("2026-11-24T10:00:00Z");
@@ -151,4 +151,10 @@ test("FVG absorption strategy labels historical wick/volume confirmation as a pr
     candles, index: 18, atr: 3, previous1: candles[17], previous2: candles[16], current: candles[18],
     localHigh: 110, localLow: 100, fast: 108, slow: 105, currentDelta: 1, threeBarDelta: 3, volumeStrong: true,
   })?.dir, "BUY");
+});
+
+test("the 1.8R default is inclusive and rejects lower or invalid reward ratios", () => {
+  assert.equal(meetsMinimumRiskReward(1.8, 1.8), true);
+  assert.equal(meetsMinimumRiskReward(1.79, 1.8), false);
+  assert.equal(meetsMinimumRiskReward(Number.NaN, 1.8), false);
 });
