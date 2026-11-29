@@ -10,6 +10,7 @@ import {
 } from "../market-data";
 import { analyzeLiquidityAndStructure } from "./liquidity";
 import { calculateAdaptiveTakeProfit } from "./adaptive-tp";
+import { SIGNAL_MIN_CONFIDENCE } from "../signal-policy";
 import { runModFlowAnalysis } from "./modflow";
 import { DEFAULT_FOOTPRINT_CONFLUENCES, type AnalysisScenario, type ChartAnalysisSnapshot, type EngineScoreItem, type FootprintConfluenceSettings } from "@/db/schema";
 
@@ -117,7 +118,7 @@ export async function runMultiEngineAnalysis(params: {
   const inst = getInstrument(params.symbol ?? "XAUUSD");
   const symbol = inst.symbol;
   const dec = inst.decimals;
-  const threshold = Math.min(100, Math.max(70, params.confidenceThreshold ?? 70));
+  const threshold = Math.min(100, Math.max(SIGNAL_MIN_CONFIDENCE, params.confidenceThreshold ?? SIGNAL_MIN_CONFIDENCE));
   const minRr = Math.max(1.2, params.minRiskReward ?? 1.8);
 
   // Run interconnected live engines in parallel
