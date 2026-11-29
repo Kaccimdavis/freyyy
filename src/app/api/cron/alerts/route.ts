@@ -139,7 +139,7 @@ export async function GET(req: NextRequest) {
 
       // Weekend reports are sent only to users who have enabled browser push.
       const reportTimezone = user.timezone && user.timezone !== "UTC" ? user.timezone : "Africa/Kampala";
-      const reportSlot = weekendClosed ? getWeekendPerformanceSlot(new Date(now), reportTimezone) : null;
+      const reportSlot = getWeekendPerformanceSlot(new Date(now), reportTimezone);
       if (reportSlot && prefs?.browserEnabled) {
         const title = `Weekly Gold Performance · ${reportSlot.label} · ${reportSlot.date}`;
         const [existingReport] = await db.select({ id: alerts.id }).from(alerts)
