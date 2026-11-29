@@ -53,6 +53,44 @@ function Figures({ forecast, previous, actual }: { forecast: string; previous: s
   </dl>;
 }
 
+function modelLabel(title: string) {
+  const value = title.toLowerCase();
+  if (value.includes("cpi")) return "CPI LEAN MODEL";
+  if (value.includes("ppi")) return "PPI LEAN MODEL";
+  if (/payroll|employment|unemployment|jobless|claims|wages/.test(value)) return "EMPLOYMENT LEAN MODEL";
+  if (/gdp|retail sales|industrial production/.test(value)) return "GROWTH LEAN MODEL";
+  return "USD DATA LEAN MODEL";
+}
+
+function PredictionModelCard({ item, timezone }: { item: Prediction; timezone: string }) {
+  const usdHot = item.direction === "SELL";
+  return <article className="freyr-panel overflow-hidden rounded-[24px] p-4 sm:p-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="text-[10px] font-semibold tracking-[0.18em] text-accent">{modelLabel(item.title)}</span>
+        <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">Rule-based lean</span>
+      </div>
+      <DirectionBadge direction={item.direction} className="px-3" />
+    </div>
+    <p className="mt-4 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
+    <div className="my-4 border-t border-ink/[0.08]" />
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUT</span>
+      <span className="text-[10px] text-ink-tertiary">{item.currency} · {item.impact} impact</span>
+    </div>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-medium text-ink">{item.title}</p>
+        <p className="mt-1 text-[11px] text-ink-secondary">Forecast <span className="font-mono tabular-nums text-ink">{item.forecast || "—"}</span><span className="mx-2 text-ink-tertiary">/</span>Previous <span className="font-mono tabular-nums text-ink">{item.previous || "—"}</span></p>
+      </div>
+      <span title={usdHot ? "The model treats this comparison as supportive of a firmer US dollar." : "The model treats this comparison as supportive of a softer US dollar."} className={cn("shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold", usdHot ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{usdHot ? "Hot" : "Cool"}</span>
+    </div>
+    <div className="my-4 border-t border-ink/[0.08]" />
+    <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release estimate based on the forecast compared with the previous reading. Hot means the model expects a firmer USD (gold SELL); cool means a softer USD (gold BUY). The actual release and market reaction can differ.</p>
+    <p className="mt-3 text-[10px] text-ink-tertiary">{formatDateTime(item.releaseAt, timezone, { short: true })}</p>
+  </article>;
+}
+
 export function CalendarView({ timezone, navigation }: { timezone: string; navigation?: ReactNode }) {
   const [tab, setTab] = useState<Tab>("predictions");
   useEffect(() => {
@@ -138,7 +176,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
           {predictions.length === 0 ? <EmptyState title="No upcoming predictions" description="New gold calls appear here when upcoming USD releases meet the prediction rules." /> : predictions.map(([day, list]) => (
             <section key={day} className="space-y-2.5">
               <SectionLabel>{day}</SectionLabel>
-              {list.map((item) => <ReleaseCard key={item.eventKey} title={item.title} timestamp={item.releaseAt} timezone={timezone} badge={<DirectionBadge direction={item.direction} className="px-3" />} detailLine={<>{item.currency}<span aria-hidden="true">·</span>{item.impact} impact</>}><Figures forecast={item.forecast} previous={item.previous} /><p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p></ReleaseCard>)}
+              {list.map((item) => <PredictionModelCard key={item.eventKey} item={item} timezone={timezone} />)}
             </section>
           ))}
         </section>
