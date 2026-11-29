@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { Button, cleanCopy, DirectionBadge, ErrorBanner, INPUT_CLS, KpiStat, LABEL_CLS, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatMonthLabel, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, cleanCopy, DirectionBadge, ErrorBanner, INPUT_CLS, KpiStat, LABEL_CLS, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, nextSignalStatuses, statusLabel, type SignalStatus } from "@/lib/signal-policy";
 import { summarizePerformance, type PerformanceEntry } from "@/lib/performance";
 import { getInstrument } from "@/lib/market-data";
