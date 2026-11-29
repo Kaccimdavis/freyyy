@@ -134,7 +134,7 @@ async function runSeed(): Promise<typeof users.$inferSelect> {
         },
         confirmationsRequired: 3,
         minConfidence: 68,
-        minRiskReward: 2.2,
+        minRiskReward: 1.8,
         sessionFilters: ["London", "New York"],
         isActive: true,
         isTested: true,
