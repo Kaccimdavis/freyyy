@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, RefreshCw, Share2 } from "lucide-react";
 import { type EconomicEvent } from "@/lib/market-data";
-import { Chip, DataStatusBadge, DirectionBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
+import { Chip, DataStatusBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
 
 type Tab = "predictions" | "calendar" | "history";
 type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string };
