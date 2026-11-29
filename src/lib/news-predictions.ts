@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or } from "drizzle-or
 import { db } from "@/db";
 import { newsPredictions } from "@/db/schema";
 import { fetchCandles, fetchEconomicCalendar } from "./market-data";
-import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
+import { hasActualPrint, predictionFor, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
 
 const LOOKBACK_MS = 15 * 86_400_000; // below the provider's 5,000-bar limit
 const RETRY_MS = 5 * 60_000;
@@ -31,7 +31,7 @@ export async function getUpcomingPredictions() {
   const rows = await db.select().from(newsPredictions)
     .where(and(gt(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt)))
     .orderBy(asc(newsPredictions.releaseAt)).limit(100);
-  return { predictions: rows.map(({ eventKey, title, releaseAt, direction }) => ({ eventKey, title, releaseAt, direction })), source: feed.source, status: feed.status, error: feed.error };
+  return { predictions: rows.map((row) => ({ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, rationale: predictionRationale(row) })), source: feed.source, status: feed.status, error: feed.error };
 }
 
 export async function settleNewsPredictions(now = Date.now()) {
@@ -60,7 +60,8 @@ export async function settleNewsPredictions(now = Date.now()) {
 
 export async function getPredictionHistory() {
   await settleNewsPredictions();
-  return db.select().from(newsPredictions)
+  const rows = await db.select().from(newsPredictions)
     .where(and(lte(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt)))
     .orderBy(desc(newsPredictions.releaseAt), asc(newsPredictions.title)).limit(150);
+  return rows.map((row) => ({ ...row, rationale: predictionRationale(row) }));
 }

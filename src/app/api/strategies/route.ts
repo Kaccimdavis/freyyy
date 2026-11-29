@@ -60,7 +60,24 @@ export async function GET() {
       db.select().from(signals).where(eq(signals.userId, user.id)),
     ]);
 
-    const enriched = list.map((st) => {
+    // Keep the active playbook focused on the three requested institutional setups.
+    // The legacy NY OB record remains stored so historical signals keep their strategy reference.
+    const playbookOrder = [
+      "London Sweep & BOS Continuation",
+      "Session Range Liquidity Reversal",
+      "M15 FVG + ModFlow Absorption Pullback",
+    ];
+    const visibleList = list
+      .filter((strategy) => strategy.name !== "NY Order Block + CVD Confluence")
+      .sort((a, b) => {
+        const aOrder = playbookOrder.indexOf(a.name);
+        const bOrder = playbookOrder.indexOf(b.name);
+        if (aOrder >= 0 && bOrder >= 0) return aOrder - bOrder;
+        if (aOrder >= 0) return -1;
+        if (bOrder >= 0) return 1;
+        return 0;
+      });
+    const enriched = visibleList.map((st) => {
       const trades = journal.filter((j) => j.strategyId === st.id || j.strategyName === st.name);
       const wins = trades.filter((t) => t.outcome === "WIN");
       const netPnl = trades.reduce((a, b) => a + b.pnlAmount, 0);

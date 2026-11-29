@@ -9,6 +9,7 @@ import { INSTRUMENTS } from "@/lib/market-data";
 import { isExampleSignal, readSignalGate, signalResponse, withSignalWorkspace } from "@/lib/signal-cooldown";
 import { isOpenSignal, isTargetHit, SIGNAL_COOLDOWN_MS, validSignalLevels } from "@/lib/signal-policy";
 import { fetchSignalQuotes } from "@/lib/signal-quotes";
+import { getMarketScheduleStatus, isMarketWeekendClosed } from "@/lib/market-schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export async function GET() {
     const wins = list.filter((row) => isTargetHit(row.status)).length;
     const losses = list.filter((row) => row.status === "SL_HIT").length;
     return NextResponse.json({
+      marketStatus: getMarketScheduleStatus("XAUUSD"),
       signals: rows.map((row) => {
         const quote = !isExampleSignal(row) && isOpenSignal(row.status) ? quotes.get(row.symbol) : undefined;
         return { ...signalResponse(row), currentPrice: quote?.price ?? null, quoteObservedAt: quote ? new Date(quote.observedAt).toISOString() : null, events: eventMap.get(row.id) ?? [] };
@@ -82,6 +84,9 @@ export async function POST(req: NextRequest) {
     const parsed = RequestSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid signal" }, { status: 400 });
     const input = parsed.data;
+    if (isMarketWeekendClosed(input.symbol)) {
+      return NextResponse.json({ error: "Weekend market closure. New signals are disabled until Sunday 18:00 New York time.", marketStatus: getMarketScheduleStatus(input.symbol) }, { status: 423 });
+    }
     const earlyGate = await withSignalWorkspace(user.id, ({ tx, now }) => readSignalGate(tx, user.id, now));
     const blocked = gateResponse(earlyGate);
     if (blocked) return blocked;
@@ -128,6 +133,9 @@ export async function POST(req: NextRequest) {
 
     // Run the final check under the lock, after slower market analysis has finished.
     return await withSignalWorkspace(user.id, async ({ tx, now, prefs }) => {
+      if (isMarketWeekendClosed(input.symbol, now)) {
+        return NextResponse.json({ error: "Weekend market closure. New signals are disabled until Sunday 18:00 New York time.", marketStatus: getMarketScheduleStatus(input.symbol, now) }, { status: 423 });
+      }
       const gate = await readSignalGate(tx, user.id, now);
       const busy = gateResponse(gate);
       if (busy) return busy;

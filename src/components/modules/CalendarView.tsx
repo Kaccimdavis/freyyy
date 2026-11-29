@@ -6,8 +6,8 @@ import { type EconomicEvent } from "@/lib/market-data";
 import { Chip, DataStatusBadge, DirectionBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
 
 type Tab = "predictions" | "calendar" | "history";
-type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL" };
-type HistoryItem = Prediction & { impact: string; forecast: string; previous: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "UNAVAILABLE"; movePct: number | null };
+type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string };
+type HistoryItem = Omit<Prediction, "currency" | "impact"> & { currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "UNAVAILABLE"; movePct: number | null };
 type CalendarData = { events: EconomicEvent[]; status: string; error?: string; fetchedAt: string };
 type NewsData = { predictions?: Prediction[]; history?: HistoryItem[]; events?: EconomicEvent[]; status?: string; error?: string; fetchedAt?: string };
 
@@ -138,7 +138,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
           {predictions.length === 0 ? <EmptyState title="No upcoming predictions" description="New gold calls appear here when upcoming USD releases meet the prediction rules." /> : predictions.map(([day, list]) => (
             <section key={day} className="space-y-2.5">
               <SectionLabel>{day}</SectionLabel>
-              {list.map((item) => <ReleaseCard key={item.eventKey} title={item.title} timestamp={item.releaseAt} timezone={timezone} badge={<DirectionBadge direction={item.direction} className="px-3" />} />)}
+              {list.map((item) => <ReleaseCard key={item.eventKey} title={item.title} timestamp={item.releaseAt} timezone={timezone} badge={<DirectionBadge direction={item.direction} className="px-3" />} detailLine={<>{item.currency}<span aria-hidden="true">·</span>{item.impact} impact</>}><Figures forecast={item.forecast} previous={item.previous} /><p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p></ReleaseCard>)}
             </section>
           ))}
         </section>
@@ -175,6 +175,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
                   badge={<Chip tone={outcome.tone}>{outcome.label}</Chip>}
                   detailLine={<>Gold {item.direction.toLowerCase()}{item.movePct !== null && <><span aria-hidden="true">·</span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
                   <Figures forecast={item.forecast} previous={item.previous} />
+                  <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p>
                   <p className="mt-3 text-ink-secondary">Published {formatDateTime(item.publishedAt, timezone, { short: true })}. {item.outcome === "PENDING" ? "The two-hour reaction window hasn’t closed yet." : item.outcome === "UNAVAILABLE" ? "Gold candles for this window aren’t available yet." : "Compared completed Hyperliquid gold candles before the release and two hours after."}</p>
                 </ReleaseCard>;
               })}
