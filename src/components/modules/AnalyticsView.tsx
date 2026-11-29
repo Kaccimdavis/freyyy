@@ -5,9 +5,9 @@ import { ArrowDownRight, ArrowUpRight, ChevronsUpDown, Minus } from "lucide-reac
 import { Button, EmptyState, ErrorBanner, INPUT_CLS, KpiStat, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatCurrency, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
 import { calendarDay, mondayOf, summarizePerformance, weekLabel, type PerformanceEntry } from "@/lib/performance";
 
-type Period = "months" | "weeks" | "custom";
+type Period = "all" | "months" | "weeks" | "custom";
 type Point = { time: string | null; value: number };
-const PERIODS: Array<{ value: Period; label: string }> = [{ value: "months", label: "Months" }, { value: "weeks", label: "Weeks" }, { value: "custom", label: "Custom" }];
+const PERIODS: Array<{ value: Period; label: string }> = [{ value: "all", label: "All" }, { value: "months", label: "Months" }, { value: "weeks", label: "Weeks" }, { value: "custom", label: "Custom" }];
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const pips: Record<string, number> = { XAUUSD: .1, XAUFUT: .1, BTCUSD: 1, ETHUSD: .1, SOLUSD: .01, XRPUSD: .0001, EURUSD: .0001, GBPUSD: .0001, USDJPY: .01, US500: .25, NAS100: .25, US30: 1, DXY: .01 };
@@ -65,7 +65,7 @@ function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
 export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: string; navigation?: ReactNode; onJournal: () => void }) {
   const [entries, setEntries] = useState<PerformanceEntry[]>();
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<Period>("months");
+  const [mode, setMode] = useState<Period>("all");
   const [month, setMonth] = useState("");
   const [week, setWeek] = useState("");
   const [from, setFrom] = useState("");
@@ -90,7 +90,7 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
   const monthValue = months.includes(month) ? month : dated[0]?.day.slice(0, 7) ?? months[0];
   const weekValue = weeks.includes(week) ? week : dated[0] ? mondayOf(dated[0].day) : weeks[0];
   const invalidRange = mode === "custom" && !!from && !!to && from > to;
-  const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
+  const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "all" ? true : mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
   const summary = useMemo(() => summarizePerformance(filtered), [filtered]);
   const points = useMemo(() => {
     let accumulated = 0;
@@ -103,7 +103,7 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
     {mode === "custom" ? <div className="grid grid-cols-2 gap-4">
       <label className="min-w-0"><span className="freyr-label">From</span><input type="date" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setShowAll(false); }} className={`${INPUT_CLS} block w-full min-w-0`} /></label>
       <label className="min-w-0"><span className="freyr-label">To</span><input type="date" value={to} min={from || undefined} onChange={(event) => { setTo(event.target.value); setShowAll(false); }} className={`${INPUT_CLS} block w-full min-w-0`} /></label>
-    </div> : <label className="block">
+    </div> : mode === "all" ? null : <label className="block">
       <span className="freyr-label">{mode === "months" ? "Select month" : "Select week"}</span>
       <span className="relative block"><select aria-label={mode === "months" ? "Select month" : "Select week"} className="freyr-reference-select font-semibold" value={mode === "months" ? monthValue : weekValue} onChange={(event) => { (mode === "months" ? setMonth : setWeek)(event.target.value); setShowAll(false); }}>
         {(mode === "months" ? months : weeks).map((value) => <option value={value} key={value}>{mode === "months" ? formatMonthLabel(value) : weekLabel(value)}</option>)}
