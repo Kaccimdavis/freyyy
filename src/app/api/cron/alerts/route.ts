@@ -71,77 +71,97 @@ export async function GET(req: NextRequest) {
       const generated: (typeof alerts.$inferInsert)[] = [];
       // Spot-gold market/structure/liquidity alerts are suppressed throughout the weekend closure.
       // Existing signal expiry and delivery bookkeeping continue to run.
-      if (weekendClosed) {
-        scannedUsers++;
-        continue;
-      }
       const prefs = user.notificationPrefs;
-      const [openSignals] = await Promise.all([
-        db.select().from(signals).where(eq(signals.userId, user.id)),
-      ]);
-
-      if (m15.status === "UNAVAILABLE") {
-        generated.push({
-          userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "XAUUSD",
-          title: "Gold Data Feed Interruption Detected",
-          message: `XAUUSD market feed is unavailable (${m15.error ?? "network error"}). Signal monitoring is degraded until restored.`,
-        });
-      } else if (m15.candles.length >= 15) {
-        const liquidity = analyzeLiquidityAndStructure({ symbol: "XAUUSD", timeframe: "15m", candles: m15.candles });
-        const lastPrice = m15.candles[m15.candles.length - 1].close;
-        const event = liquidity.lastStructureEvent;
-        if (event) {
-          const sweep = event.type === "SWEEP" || event.type === "STOP_HUNT";
-          generated.push({
-            userId: user.id, category: sweep ? "LIQUIDITY_SWEEP" : "STRUCTURE",
-            severity: sweep ? "WARNING" : "INFO", symbol: "XAUUSD",
-            title: `${event.label} at $${event.price.toFixed(2)}`,
-            message: `${event.detail} XAU/USD quote $${lastPrice.toFixed(2)}.`,
+      if (weekendClosed) {
+        // Weekend digest: only send on Saturday/Sunday at 09:00 and 18:00 East Africa Time.
+        const eat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));
+        const local = Object.fromEntries(eat.map((part) => [part.type, part.value]));
+        const minute = Number(local.minute);
+        const hour = Number(local.hour);
+        const reportWindow = (local.weekday === "Sat" || local.weekday === "Sun") && minute < 5 && (hour === 9 || hour === 18);
+        if (reportWindow && prefs?.browserEnabled !== false) {
+          const weekStart = new Date(now - 7 * 24 * 60 * 60_000);
+          const recent = await db.select().from(signals).where(and(eq(signals.userId, user.id), gte(signals.closedAt, weekStart)));
+          const completed = recent.filter((item) => ["TP_HIT", "TP2_REACHED", "SL_HIT"].includes(item.status));
+          const wins = completed.filter((item) => ["TP_HIT", "TP2_REACHED"].includes(item.status)).length;
+          const losses = completed.length - wins;
+          const winRate = completed.length ? ((wins / completed.length) * 100).toFixed(1) : "—";
+          const title = `FREYR Weekly Performance · ${local.weekday} ${hour}:00`;
+          const already = await db.select({ id: alerts.id }).from(alerts).where(and(eq(alerts.userId, user.id), eq(alerts.title, title), gte(alerts.createdAt, new Date(now - 6 * 60 * 60_000))));
+          if (!already.length) generated.push({
+            userId: user.id, category: "WEEKLY_PERFORMANCE", severity: "INFO", symbol: "XAUUSD",
+            title, message: `Last 7 days: ${completed.length} completed signals · ${wins} wins · ${losses} losses · win rate ${winRate}%. Open signals are excluded.`,
           });
         }
-        const atr = computeAtr(m15.candles, 14);
-        const volatility = classifyVolatility(atr, lastPrice);
-        if (volatility.state === "ELEVATED" || volatility.state === "HIGH") {
+      } else {
+        const [openSignals] = await Promise.all([
+          db.select().from(signals).where(eq(signals.userId, user.id)),
+        ]);
+  
+        if (m15.status === "UNAVAILABLE") {
           generated.push({
-            userId: user.id, category: "VOLATILITY", severity: "WARNING", symbol: "XAUUSD",
-            title: `${volatility.state} Volatility Detected on XAUUSD`,
-            message: `M15 ATR(14) at $${atr?.toFixed(2)} (${volatility.pct?.toFixed(2)}% of spot). Size positions strictly inside risk limits.`,
+            userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "XAUUSD",
+            title: "Gold Data Feed Interruption Detected",
+            message: `XAUUSD market feed is unavailable (${m15.error ?? "network error"}). Signal monitoring is degraded until restored.`,
           });
-        }
-        for (const signal of openSignals.filter((item) => item.symbol === "XAUUSD" && item.status === "PENDING")) {
-          const distance = Math.abs(lastPrice - signal.entryPrice);
-          if (atr && distance <= atr * 1.5) {
+        } else if (m15.candles.length >= 15) {
+          const liquidity = analyzeLiquidityAndStructure({ symbol: "XAUUSD", timeframe: "15m", candles: m15.candles });
+          const lastPrice = m15.candles[m15.candles.length - 1].close;
+          const event = liquidity.lastStructureEvent;
+          if (event) {
+            const sweep = event.type === "SWEEP" || event.type === "STOP_HUNT";
             generated.push({
-              userId: user.id, category: "ENTRY_ZONE", severity: "WARNING", symbol: "XAUUSD",
-              title: `XAU/USD approaching entry ($${signal.entryPrice.toFixed(2)})`,
-              message: `Spot $${lastPrice.toFixed(2)} is within $${distance.toFixed(2)} of pending ${signal.direction} trigger.`,
+              userId: user.id, category: sweep ? "LIQUIDITY_SWEEP" : "STRUCTURE",
+              severity: sweep ? "WARNING" : "INFO", symbol: "XAUUSD",
+              title: `${event.label} at $${event.price.toFixed(2)}`,
+              message: `${event.detail} XAU/USD quote $${lastPrice.toFixed(2)}.`,
             });
           }
+          const atr = computeAtr(m15.candles, 14);
+          const volatility = classifyVolatility(atr, lastPrice);
+          if (volatility.state === "ELEVATED" || volatility.state === "HIGH") {
+            generated.push({
+              userId: user.id, category: "VOLATILITY", severity: "WARNING", symbol: "XAUUSD",
+              title: `${volatility.state} Volatility Detected on XAUUSD`,
+              message: `M15 ATR(14) at $${atr?.toFixed(2)} (${volatility.pct?.toFixed(2)}% of spot). Size positions strictly inside risk limits.`,
+            });
+          }
+          for (const signal of openSignals.filter((item) => item.symbol === "XAUUSD" && item.status === "PENDING")) {
+            const distance = Math.abs(lastPrice - signal.entryPrice);
+            if (atr && distance <= atr * 1.5) {
+              generated.push({
+                userId: user.id, category: "ENTRY_ZONE", severity: "WARNING", symbol: "XAUUSD",
+                title: `XAU/USD approaching entry ($${signal.entryPrice.toFixed(2)})`,
+                message: `Spot $${lastPrice.toFixed(2)} is within $${distance.toFixed(2)} of pending ${signal.direction} trigger.`,
+              });
+            }
+          }
         }
+  
+        const upcoming = calendar.events.find((event) =>
+          event.impact === "High" && event.isGoldSensitive && event.timestamp > now && event.timestamp <= now + 12 * 3600_000
+        );
+        if (upcoming) {
+          const hours = Math.max(0.1, (upcoming.timestamp - now) / 3600_000).toFixed(1);
+          generated.push({
+            userId: user.id, category: "ECONOMIC", severity: "WARNING", symbol: "XAUUSD",
+            title: `Upcoming High-Impact Release: ${upcoming.currency} ${upcoming.title}`,
+            message: `Scheduled in ${hours}h · Forecast ${upcoming.forecast} vs Prior ${upcoming.previous}. Guard gold positions for release volatility.`,
+          });
+        }
+  
+        for (const health of feedHealth) {
+          if (health.status === "UNAVAILABLE") generated.push({
+            userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "SYSTEM",
+            title: `Data Feed Interrupted: ${health.name}`,
+            message: health.lastError ?? "Upstream feed temporarily unreachable.",
+          });
+        }
+  
+  
       }
-
-      const upcoming = calendar.events.find((event) =>
-        event.impact === "High" && event.isGoldSensitive && event.timestamp > now && event.timestamp <= now + 12 * 3600_000
-      );
-      if (upcoming) {
-        const hours = Math.max(0.1, (upcoming.timestamp - now) / 3600_000).toFixed(1);
-        generated.push({
-          userId: user.id, category: "ECONOMIC", severity: "WARNING", symbol: "XAUUSD",
-          title: `Upcoming High-Impact Release: ${upcoming.currency} ${upcoming.title}`,
-          message: `Scheduled in ${hours}h · Forecast ${upcoming.forecast} vs Prior ${upcoming.previous}. Guard gold positions for release volatility.`,
-        });
-      }
-
-      for (const health of feedHealth) {
-        if (health.status === "UNAVAILABLE") generated.push({
-          userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "SYSTEM",
-          title: `Data Feed Interrupted: ${health.name}`,
-          message: health.lastError ?? "Upstream feed temporarily unreachable.",
-        });
-      }
-
       const enabled: Record<string, boolean> = {
-        FEED: prefs?.systemErrors ?? true,
+        FEED: prefs?.systemErrors ?? true,\n        WEEKLY_PERFORMANCE: true,
         STRUCTURE: prefs?.bosChoch ?? true,
         LIQUIDITY_SWEEP: prefs?.liquiditySweeps ?? true,
         VOLATILITY: prefs?.volatility ?? true,
@@ -186,7 +206,7 @@ export async function GET(req: NextRequest) {
           VOLATILITY: prefs.volatility ?? true,
           INVALIDATION: prefs.invalidations ?? true,
           SYSTEM: prefs.systemErrors ?? true,
-          FEED: prefs.systemErrors ?? true,
+          FEED: prefs.systemErrors ?? true,\n          WEEKLY_PERFORMANCE: true,
         };
         for (const alert of pendingAlerts) {
           if (!categoryEnabled[alert.category]) {
