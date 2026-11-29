@@ -64,31 +64,40 @@ function modelLabel(title: string) {
 
 function PredictionModelCard({ item, timezone }: { item: Prediction; timezone: string }) {
   const usdHot = item.direction === "SELL";
-  return <article className="freyr-panel overflow-hidden rounded-[24px] p-4 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="text-[10px] font-semibold tracking-[0.18em] text-accent">{modelLabel(item.title)}</span>
+  return <details className="freyr-panel group overflow-hidden rounded-[24px]">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 marker:hidden sm:p-5 [&::-webkit-details-marker]:hidden">
+      <div className="min-w-0 space-y-1.5">
+        <span className="block text-[10px] font-semibold tracking-[0.18em] text-accent">{modelLabel(item.title)}</span>
+        <span className="block truncate text-[13px] font-semibold text-ink">{item.title}</span>
+        <span className="block text-[10px] text-ink-tertiary">{formatDateTime(item.releaseAt, timezone, { short: true })}</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className={cn("rounded-full border px-2.5 py-1.5 text-[11px] font-semibold", item.direction === "SELL" ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{item.direction === "SELL" ? "↘ Gold SELL" : "↗ Gold BUY"}</span>
+        <ChevronDown aria-hidden="true" size={16} className="text-ink-secondary transition-transform group-open:rotate-180" />
+      </div>
+    </summary>
+    <div className="border-t border-ink/[0.08] px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PREDICTION EXPLANATION</span>
         <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">Rule-based lean</span>
       </div>
-      <span className={cn("shrink-0 rounded-full border px-3 py-2 text-[12px] font-semibold", item.direction === "SELL" ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{item.direction === "SELL" ? "↘ Gold SELL" : "↗ Gold BUY"}</span>
-    </div>
-    <p className="mt-4 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
-    <div className="my-4 border-t border-ink/[0.08]" />
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUTS</span>
-      <span className="text-[10px] text-ink-tertiary">{item.currency} · {item.impact} impact</span>
-    </div>
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium text-ink">{item.title}</p>
-        <p className="mt-1 text-[11px] text-ink-secondary">Forecast <span className="font-mono tabular-nums text-ink">{item.forecast || "—"}</span><span className="mx-2 text-ink-tertiary">/</span>Previous <span className="font-mono tabular-nums text-ink">{item.previous || "—"}</span></p>
+      <p className="mt-3 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
+      <div className="my-4 border-t border-ink/[0.08]" />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUT</span>
+        <span className="text-[10px] text-ink-tertiary">{item.currency} · {item.impact} impact</span>
       </div>
-      <span title={usdHot ? "The model treats this comparison as supportive of a firmer US dollar." : "The model treats this comparison as supportive of a softer US dollar."} className={cn("shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold", usdHot ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{usdHot ? "Hot" : "Cool"}</span>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-medium text-ink">{item.title}</p>
+          <p className="mt-1 text-[11px] text-ink-secondary">Forecast <span className="font-mono tabular-nums text-ink">{item.forecast || "—"}</span><span className="mx-2 text-ink-tertiary">/</span>Previous <span className="font-mono tabular-nums text-ink">{item.previous || "—"}</span></p>
+        </div>
+        <span title={usdHot ? "The model treats this comparison as supportive of a firmer US dollar." : "The model treats this comparison as supportive of a softer US dollar."} className={cn("shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold", usdHot ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{usdHot ? "Hot" : "Cool"}</span>
+      </div>
+      <div className="my-4 border-t border-ink/[0.08]" />
+      <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release estimate based on the forecast compared with the previous reading. Hot means the model expects a firmer USD (gold SELL); cool means a softer USD (gold BUY). The actual release and market reaction can differ.</p>
     </div>
-    <div className="my-4 border-t border-ink/[0.08]" />
-    <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release estimate based on the forecast compared with the previous reading. Hot means the model expects a firmer USD (gold SELL); cool means a softer USD (gold BUY). The actual release and market reaction can differ.</p>
-    <p className="mt-3 text-[10px] text-ink-tertiary">{formatDateTime(item.releaseAt, timezone, { short: true })}</p>
-  </article>;
+  </details>;
 }
 
 export function CalendarView({ timezone, navigation }: { timezone: string; navigation?: ReactNode }) {
