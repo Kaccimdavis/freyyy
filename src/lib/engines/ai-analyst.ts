@@ -117,7 +117,7 @@ export async function runMultiEngineAnalysis(params: {
   const inst = getInstrument(params.symbol ?? "XAUUSD");
   const symbol = inst.symbol;
   const dec = inst.decimals;
-  const threshold = Math.min(95, Math.max(80, params.confidenceThreshold ?? 80));
+  const threshold = Math.max(70, params.confidenceThreshold ?? 70);
   const minRr = Math.max(1.2, params.minRiskReward ?? 1.8);
 
   // Run interconnected live engines in parallel
