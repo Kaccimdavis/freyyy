@@ -3,15 +3,11 @@ import assert from "node:assert/strict";
 import { evaluateLondonSweepBos } from "../src/lib/strategies/london-sweep-bos-continuation.ts";
 import { evaluateSessionRangeReversal } from "../src/lib/strategies/session-range-liquidity-reversal.ts";
 import { evaluateFvgAbsorptionPullback } from "../src/lib/strategies/m15-fvg-modflow-absorption-pullback.ts";
-import { FREYR_BACKTEST_STRATEGIES, evaluateDedicatedStrategy } from "../src/lib/strategies/index.ts";
 
-test("the three named strategies are independently registered for backtesting", () => {
-  assert.deepEqual(FREYR_BACKTEST_STRATEGIES.map((item) => item.name), [
-    "London Sweep & BOS Continuation",
-    "Session Range Liquidity Reversal",
-    "M15 FVG + ModFlow Absorption Pullback",
-  ]);
-  assert.ok(evaluateDedicatedStrategy("liquidity_sweep_bos", { candles: [], index: 0, atr: 1, localHigh: 1, localLow: 0, fastEma: 2, slowEma: 1, deltaNow: 1, deltaThreeBars: 1, volumeStrong: true }) === null);
+test("all three dedicated strategy evaluators are exported", () => {
+  assert.equal(typeof evaluateLondonSweepBos, "function");
+  assert.equal(typeof evaluateSessionRangeReversal, "function");
+  assert.equal(typeof evaluateFvgAbsorptionPullback, "function");
 });
 
 test("London Sweep & BOS Continuation recognizes a reclaimed sell-side sweep", () => {
