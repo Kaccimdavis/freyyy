@@ -102,7 +102,7 @@ function CurrentSignal({ signal, now, onOpen, timezone }: { signal: Signal; now:
   </article>;
 }
 
-export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation }: { timezone: string; monitorTick: number; gold: MarketPulse; onMarkets: (symbol: string) => void; navigation?: ReactNode }) {
+export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezone: string; monitorTick: number; gold: MarketPulse; onMarkets: (symbol: string) => void; navigation?: ReactNode }) {
   const [data, setData] = useState<SignalData>();
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"active" | "closed">("active");
