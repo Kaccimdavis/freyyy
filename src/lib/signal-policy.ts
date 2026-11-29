@@ -1,5 +1,5 @@
 export const SIGNAL_MAX_AGE_MS = 3 * 60 * 60_000;
-export const SIGNAL_COOLDOWN_MS = 15 * 60_000;
+export const SIGNAL_COOLDOWN_MS = 10 * 60_000;
 // The partial-target state is retained for previously published signals only.
 export const OPEN_SIGNAL_STATUSES = ["PENDING", "ACTIVE", "TP1_REACHED"] as const;
 export const SIGNAL_STATUSES = [...OPEN_SIGNAL_STATUSES, "TP_HIT", "TP2_REACHED", "SL_HIT", "INVALIDATED", "EXPIRED"] as const;
