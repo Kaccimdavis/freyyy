@@ -12,6 +12,7 @@ import { analyzeLiquidityAndStructure } from "./liquidity";
 import { calculateAdaptiveTakeProfit } from "./adaptive-tp";
 import { runModFlowAnalysis } from "./modflow";
 import { DEFAULT_FOOTPRINT_CONFLUENCES, type AnalysisScenario, type ChartAnalysisSnapshot, type EngineScoreItem, type FootprintConfluenceSettings } from "@/db/schema";
+import { normalizeConfidenceThreshold } from "@/lib/signal-policy";
 
 export interface DecisionEngineOutput {
   symbol: string;
