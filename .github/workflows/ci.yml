@@ -9,6 +9,7 @@ on:
       - feat/asian-session-liquidity-reversal
       - fix/background-push-alerts
       - fix/background-push-production
+      - fix/signal-rules-weekend-alerts-strategy-files
 
 jobs:
   validate:
