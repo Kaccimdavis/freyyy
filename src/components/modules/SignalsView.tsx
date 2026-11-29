@@ -313,7 +313,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
         <div className="grid grid-cols-2 gap-2">
           {[["entry", "Entry"], ["stop", "Stop loss"], ["target", "Take profit"]].map(([name, label]) => <label key={name}><span className={LABEL_CLS}>{label}</span><input required name={name} type="number" step="any" min="0.00000001" className={INPUT_CLS} /></label>)}
           <label><span className={LABEL_CLS}>Strategy</span><input name="strategy" required minLength={2} maxLength={120} className={INPUT_CLS} /></label>
-          <label><span className={LABEL_CLS}>Confidence (%)</span><input name="confidence" required type="number" min="30" max="95" className={INPUT_CLS} /></label>
+          <label><span className={LABEL_CLS}>Confidence (%)</span><input name="confidence" required type="number" min="70" className={INPUT_CLS} /></label>
         </div>
         <label className="block"><span className={LABEL_CLS}>Market context</span><input name="context" required minLength={4} maxLength={500} className={INPUT_CLS} /></label>
         <label className="block"><span className={LABEL_CLS}>Confirmations · at least two, one per line</span><textarea name="evidence" required rows={2} className={cn(INPUT_CLS, "h-auto py-2")} /></label>
