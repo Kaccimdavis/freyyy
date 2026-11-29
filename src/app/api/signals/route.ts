@@ -94,12 +94,17 @@ export async function POST(req: NextRequest) {
     const instrument = INSTRUMENTS.find((item) => item.symbol === input.symbol)!;
     const strategy = input.strategyId ? (await db.select().from(strategies).where(and(eq(strategies.id, input.strategyId), eq(strategies.userId, user.id))).limit(1))[0] : undefined;
     if (input.strategyId && !strategy) return NextResponse.json({ error: "Strategy not found in this workspace" }, { status: 404 });
+    const [storedRisk] = await db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1);
+    const minRiskReward = storedRisk?.minRiskReward === 2.0 ? 1.8 : storedRisk?.minRiskReward ?? 1.8;
+    if (storedRisk?.minRiskReward === 2.0) {
+      await db.update(riskConfigs).set({ minRiskReward: 1.8, updatedAt: new Date() })
+        .where(eq(riskConfigs.userId, user.id));
+    }
 
     let candidate: Omit<typeof signals.$inferInsert, "userId" | "fingerprint">;
     let observedPrice: number | null = null;
     if (input.mode === "ai") {
-      const [risk] = await db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1);
-      const analysis = await runMultiEngineAnalysis({ symbol: instrument.symbol, confidenceThreshold: input.confidenceThreshold, minRiskReward: risk?.minRiskReward ?? 1.8, footprintConfluences: user.chartPrefs?.footprintConfluences });
+      const analysis = await runMultiEngineAnalysis({ symbol: instrument.symbol, confidenceThreshold: input.confidenceThreshold, minRiskReward, footprintConfluences: user.chartPrefs?.footprintConfluences });
       if (analysis.dataStatus !== "LIVE" && analysis.dataStatus !== "DELAYED") return NextResponse.json({ error: "Verified market data is unavailable. No signal was published." }, { status: 503 });
       if (analysis.setupState !== "VALID" || analysis.direction === "NEUTRAL" || analysis.confirmationsCount < 2) {
         return NextResponse.json({ error: "No setup currently meets the publication rules." }, { status: 422 });
@@ -129,6 +134,13 @@ export async function POST(req: NextRequest) {
     if (candidate.confidence < SIGNAL_MIN_CONFIDENCE) return NextResponse.json({ error: `Signal confidence is below the mandatory ${SIGNAL_MIN_CONFIDENCE}% publication threshold. No signal was published.`, confidence: candidate.confidence, requiredConfidence: SIGNAL_MIN_CONFIDENCE }, { status: 422 });
     if (!validSignalLevels(candidate.direction === "BUY" ? "BUY" : "SELL", candidate.entryPrice, candidate.stopLoss, candidate.takeProfit) || !Number.isFinite(candidate.riskReward)) {
       return NextResponse.json({ error: "Stop loss and take profit must be on opposite sides of the entry." }, { status: input.mode === "ai" ? 422 : 400 });
+    }
+    if (candidate.riskReward < minRiskReward) {
+      return NextResponse.json({
+        error: `Signal R:R is below the configured minimum of 1:${minRiskReward.toFixed(2)}. No signal was published.`,
+        riskReward: candidate.riskReward,
+        requiredRiskReward: minRiskReward,
+      }, { status: 422 });
     }
 
     // Run the final check under the lock, after slower market analysis has finished.
