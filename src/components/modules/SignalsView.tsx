@@ -222,24 +222,16 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
   }
 
   return <div className="freyr-primary-view">
-    <PageHero title="Freyr" actions={<>
-      <span title="Gold reference feed" className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[9.5px] font-bold tracking-[0.08em] uppercase whitespace-nowrap sm:text-[10px]", gold.status === "UNAVAILABLE" || !gold.status ? "border-bear/30 bg-bear/8 text-bear" : "border-outline bg-elevated text-ink-secondary")}>
-        <span className="size-[5px] shrink-0 rounded-full bg-current" aria-hidden="true" />{gold.status?.toUpperCase() === "LIVE" ? null : formatDataStatus(gold.status)}
-      </span>
-      <button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>
-      {navigation}
-    </>} />
-    <section className="space-y-2.5" aria-label="All-history journal performance">
-      <div className="freyr-section-caption"><SectionLabel>History to date</SectionLabel><SectionLabel>Performance</SectionLabel><SectionLabel>All recorded trades</SectionLabel></div>
+    <PageHero title="Freyr" actions={<button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>} />
+    <section className="space-y-2.5" aria-label="Trading performance">
       <div className="grid grid-cols-3 gap-2">
-        <KpiStat label="Win rate" value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" featured />
-        <KpiStat label="Net Pips" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} featured />
-        <KpiStat label="Trades" value={performance?.trades ?? "—"} featured />
+        <KpiStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" featured />
+        <KpiStat label="Performance" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} featured />
+        <KpiStat label="My trades to date" value={performance?.trades ?? "—"} featured />
       </div>
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
-    <SegmentedControl options={[{ value: "active", label: "Active" }, { value: "closed", label: "Closed" }]} value={tab} onChange={setTab} ariaLabel="Signal views" />
-    {data?.marketStatus?.isClosed && <div className="freyr-notice" role="status"><span>{data.marketStatus.reason} Reopens {data.marketStatus.nextOpen}.</span></div>}
+    <SegmentedControl options={[{ value: "active", label: "Active signals" }, { value: "closed", label: "Closed signals" }]} value={tab} onChange={setTab} ariaLabel="Signal views" />
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
     {row && <CurrentSignal signal={row} now={now} timezone={timezone} onOpen={() => { setAuditError(""); setSelectedId(row.id); }} />}
     {!row && !loadError && <section className="freyr-signal-empty" aria-label={tab === "active" ? "Signal availability" : "Signal archive"}>
@@ -273,7 +265,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
       })}
     </ol>}
     {notice && tab === "active" && <p role="status" className="text-[12px] leading-relaxed text-ink-secondary">{notice}</p>}
-    <p className="text-[12px] leading-relaxed text-ink-secondary">Performance from your journal. Tracking only — no broker orders are placed.</p>
+    
     <MarketWatch gold={gold} revision={revision} onOpen={onMarkets} />
 
     <ModalSheet open={Boolean(selected)} onClose={() => setSelectedId(null)} title={selected ? marketName(selected.symbol)[0] : "Signal details"} subtitle={selected ? marketName(selected.symbol)[1] : undefined}>
