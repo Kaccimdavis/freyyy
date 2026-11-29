@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { journalEntries, signals, strategies } from "@/db/schema";
+import { journalEntries, signals, strategies, users } from "@/db/schema";
+import { BUILT_IN_STRATEGIES } from "@/lib/strategies";
 import { getActiveUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -50,15 +51,41 @@ const CreateStrategySchema = z.object({
 export async function GET() {
   try {
     const { user } = await getActiveUser();
-    const [list, journal, sigs] = await Promise.all([
-      db
-        .select()
-        .from(strategies)
-        .where(eq(strategies.userId, user.id))
-        .orderBy(desc(strategies.isActive), desc(strategies.updatedAt)),
-      db.select().from(journalEntries).where(eq(journalEntries.userId, user.id)),
-      db.select().from(signals).where(eq(signals.userId, user.id)),
-    ]);
+    const { list, journal, sigs } = await db.transaction(async (tx) => {
+      // Serialize first-load seeding per user so concurrent tab loads cannot create duplicate templates.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
+      const existing = await tx.select({ name: strategies.name }).from(strategies).where(eq(strategies.userId, user.id));
+      const existingNames = new Set(existing.map((row) => row.name));
+      const missing = BUILT_IN_STRATEGIES.filter((item) => !existingNames.has(item.name));
+      if (missing.length) {
+        await tx.insert(strategies).values(missing.map((item) => ({
+          userId: user.id,
+          name: item.name,
+          description: item.description,
+          instrument: item.instrument,
+          htfTimeframe: item.htfTimeframe,
+          ltfTimeframe: item.ltfTimeframe,
+          executionTimeframe: item.executionTimeframe,
+          directionBias: item.directionBias,
+          indicators: item.indicators,
+          rules: item.rules,
+          confirmationsRequired: item.confirmationsRequired,
+          minConfidence: item.minConfidence,
+          minRiskReward: item.minRiskReward,
+          sessionFilters: item.sessionFilters,
+          isActive: false,
+          isTested: false,
+          lastBacktestWinRate: null,
+          lastBacktestProfitFactor: null,
+        })));
+      }
+      const [list, journal, sigs] = await Promise.all([
+        tx.select().from(strategies).where(eq(strategies.userId, user.id)).orderBy(desc(strategies.isActive), desc(strategies.updatedAt)),
+        tx.select().from(journalEntries).where(eq(journalEntries.userId, user.id)),
+        tx.select().from(signals).where(eq(signals.userId, user.id)),
+      ]);
+      return { list, journal, sigs };
+    });
 
     // Keep the active playbook focused on the three requested institutional setups.
     // The legacy NY OB record remains stored so historical signals keep their strategy reference.
