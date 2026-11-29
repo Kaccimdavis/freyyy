@@ -373,7 +373,7 @@ export async function runMultiEngineAnalysis(params: {
   const confidenceScore =
     direction === "NEUTRAL"
       ? Math.max(32, Math.min(54, 42 + Math.round(Math.abs(netDirectional) * 0.4)))
-      : Math.max(28, Math.min(92, 34 + alignmentBonus + magnitudeScore + macroPenalty + bookBonus));
+      : Math.max(28, Math.min(100, 34 + alignmentBonus + magnitudeScore + macroPenalty + bookBonus));
 
   // Derive realistic execution levels anchored to structure, order blocks, FVGs, liquidity pools, and ATR
   const isLong = direction !== "BEARISH";
