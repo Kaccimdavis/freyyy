@@ -112,7 +112,7 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
     {error && <ErrorBanner message={error} onRetry={() => void load()} />}
     {!entries && !error ? <PanelSkeleton rows={6} /> : invalidRange ? <ErrorBanner message="The end date must be on or after the start date." /> : entries && <>
       <section className="space-y-2.5" aria-label="Period performance">
-        <SectionLabel>{mode === "months" ? formatMonthLabel(monthValue) : mode === "weeks" ? weekLabel(weekValue) : "Custom period"}</SectionLabel>
+        <SectionLabel>{mode === "all" ? "All history" : mode === "months" ? formatMonthLabel(monthValue) : mode === "weeks" ? weekLabel(weekValue) : "Custom period"}</SectionLabel>
         <div className="grid grid-cols-3 gap-2"><KpiStat label="Win rate" value={summary.winRate === null ? "—" : `${summary.winRate}%`} tone="accent" featured /><KpiStat label="Net P&L" value={signedUsd(summary.net)} tone={summary.net < 0 ? "bear" : summary.net > 0 ? "bull" : "neutral"} featured /><KpiStat label="Trades" value={summary.trades} featured /></div>
       </section>
       <Curve key={`${mode}-${monthValue}-${weekValue}-${from}-${to}`} points={points} timezone={timezone} />
