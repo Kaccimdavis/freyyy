@@ -29,6 +29,7 @@ interface AlertItem {
 const CATEGORIES = [
   { key: "ALL", label: "All" },
   { key: "SIGNAL", label: "Signals" },
+  { key: "WEEKLY_PERFORMANCE", label: "Weekly Performance" },
   { key: "ENTRY_ZONE", label: "Entry Zone" },
   { key: "LIQUIDITY_SWEEP", label: "Sweeps" },
   { key: "STRUCTURE", label: "BOS/CHoCH" },
