@@ -93,7 +93,7 @@ export function StrategiesView({
     indicators: ["Market Structure (BOS/CHoCH)", "ModFlow Volume Delta", "Liquidity Sweep"],
     confirmationsRequired: 3,
     minConfidence: 70,
-    minRiskReward: 2.2,
+    minRiskReward: 1.8,
     slAtrMultiple: 1.4,
     tpRiskMultiple: 2.3,
     sessionFilters: ["London", "New York"] as string[],
