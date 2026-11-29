@@ -29,10 +29,10 @@ export interface FootprintConfluenceSettings {
 }
 
 export const DEFAULT_FOOTPRINT_CONFLUENCES: FootprintConfluenceSettings = {
-  deltaFlip: false,
+  deltaFlip: true,
   deltaSurge: false,
   deltaTransition: false,
-  deltaAbsorption: false,
+  deltaAbsorption: true,
 };
 
 export interface ChartPreferences {
