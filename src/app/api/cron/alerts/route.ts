@@ -62,9 +62,19 @@ export async function GET(req: NextRequest) {
     let sentPush = 0;
     let failedPush = 0;
 
+    const nyParts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));
+    const ny = Object.fromEntries(nyParts.map((part) => [part.type, part.value]));
+    const weekendClosed = ["Sat"].includes(ny.weekday) || (ny.weekday === "Fri" && Number(ny.hour) * 60 + Number(ny.minute) >= 17 * 60) || (ny.weekday === "Sun" && Number(ny.hour) * 60 + Number(ny.minute) < 18 * 60);
+
     for (const user of allUsers) {
       await expireDueSignals(user.id);
       const generated: (typeof alerts.$inferInsert)[] = [];
+      // Spot-gold market/structure/liquidity alerts are suppressed throughout the weekend closure.
+      // Existing signal expiry and delivery bookkeeping continue to run.
+      if (weekendClosed) {
+        scannedUsers++;
+        continue;
+      }
       const prefs = user.notificationPrefs;
       const [openSignals] = await Promise.all([
         db.select().from(signals).where(eq(signals.userId, user.id)),
