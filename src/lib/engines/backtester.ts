@@ -6,6 +6,7 @@ import {
 } from "../market-data";
 import type { BacktestTradeRecord, EquityPoint, StrategyRuleSet } from "@/db/schema";
 import { isMarketWeekendClosed } from "@/lib/market-schedule";
+import { evaluateDedicatedStrategy } from "@/lib/strategies";
 
 export interface BacktestInput {
   symbol: string;
@@ -259,16 +260,19 @@ export function runHistoricalBacktest(input: BacktestInput): BacktestOutput {
 
     let signal: { dir: "BUY" | "SELL"; reason: string } | null = null;
 
-    if (logicType === "liquidity_sweep_bos") {
-      // Liquidity sweep followed by reclamation + trend alignment
-      const bullSweep = prev1.low < Math.min(...candles.slice(i - 10, i - 1).map((k) => k.low)) && prev1.close > prev1.low + (prev1.high - prev1.low) * 0.45 && c.close > prev1.high && dNow > 0;
-      const bearSweep = prev1.high > Math.max(...candles.slice(i - 10, i - 1).map((k) => k.high)) && prev1.close < prev1.high - (prev1.high - prev1.low) * 0.45 && c.close < prev1.low && dNow < 0;
-      const bullBos = c.close > localHigh && fast > slow && dNow > 0;
-      const bearBos = c.close < localLow && fast < slow && dNow < 0;
-      if (bullSweep) signal = { dir: "BUY", reason: "SSL sweep reclaimed + bullish BOS close" };
-      else if (bearSweep) signal = { dir: "SELL", reason: "BSL sweep rejected + bearish BOS close" };
-      else if (bullBos) signal = { dir: "BUY", reason: "Trend-aligned bullish BOS breakout" };
-      else if (bearBos) signal = { dir: "SELL", reason: "Trend-aligned bearish BOS breakdown" };
+    if (logicType === "liquidity_sweep_bos" || logicType === "session_range_reversal" || logicType === "fvg_absorption_pullback") {
+      signal = evaluateDedicatedStrategy(logicType, {
+        candles,
+        index: i,
+        atr,
+        localHigh,
+        localLow,
+        fastEma: fast,
+        slowEma: slow,
+        deltaNow: dNow,
+        deltaThreeBars: d3,
+        volumeStrong: volStrong,
+      });
     } else if (logicType === "ob_cvd_confluence") {
       // Order block displacement retest backed by 3-bar positive/negative CVD impulse
       const bullOb = prev2.close < prev2.open && prev1.close > prev2.high && c.low <= prev2.high && c.close > c.open && fast >= slow && d3 > 0;
@@ -277,26 +281,6 @@ export function runHistoricalBacktest(input: BacktestInput): BacktestOutput {
       const bearCont = fast < slow && prev1.close > prev1.open && c.close < prev1.low && d3 < 0 && volStrong;
       if (bullOb || bullCont) signal = { dir: "BUY", reason: "Bullish order block reaction + positive CVD" };
       else if (bearOb || bearCont) signal = { dir: "SELL", reason: "Bearish order block rejection + negative CVD" };
-    } else if (logicType === "session_range_reversal") {
-      // Swept recent swing range high/low returning inside range with opposite momentum
-      const rangeSpan = localHigh - localLow;
-      if (rangeSpan > atr * 0.8) {
-        if (c.low <= localLow && c.close > localLow && c.close > c.open && dNow > 0) {
-          signal = { dir: "BUY", reason: "Session range low sweep & interior reclaim" };
-        } else if (c.high >= localHigh && c.close < localHigh && c.close < c.open && dNow < 0) {
-          signal = { dir: "SELL", reason: "Session range high sweep & interior fade" };
-        }
-      }
-    } else if (logicType === "fvg_absorption_pullback") {
-      // 3-bar Fair Value Gap with mitigation bounce & volume confirmation
-      const bullFvg = candles[i - 1].low > candles[i - 3].high && c.low <= candles[i - 1].low && c.close > c.open && fast > slow;
-      const bearFvg = candles[i - 1].high < candles[i - 3].low && c.high >= candles[i - 1].high && c.close < c.open && fast < slow;
-      // Historical OHLCV cannot prove passive limit-order absorption. Use wick + relative-volume
-      // behavior only as a clearly-labeled proxy, and require it alongside the FVG mitigation.
-      const bullAbsorbProxy = fast > slow && c.close > c.open && Math.min(c.open, c.close) - c.low > Math.abs(c.close - c.open) * 1.1 && volStrong;
-      const bearAbsorbProxy = fast < slow && c.close < c.open && c.high - Math.max(c.open, c.close) > Math.abs(c.close - c.open) * 1.1 && volStrong;
-      if (bullFvg && bullAbsorbProxy) signal = { dir: "BUY", reason: "Bullish FVG mitigation + OHLCV absorption proxy" };
-      else if (bearFvg && bearAbsorbProxy) signal = { dir: "SELL", reason: "Bearish FVG mitigation + OHLCV absorption proxy" };
     } else {
       // Custom multi-timeframe structure continuation (EMA cross/pullback + delta filter)
       const prevF = emaF[i - 1];
