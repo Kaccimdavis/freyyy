@@ -24,7 +24,8 @@ export async function GET() {
     if (!config) {
       const [created] = await db.insert(riskConfigs).values({ userId: user.id }).returning();
       config = created;
-    } else if (config.minRiskReward === 2.0) {
+    }
+    if (config.minRiskReward === 2.0) {
       // 2.0 was the old seeded default; migrate it to the agreed 1.8R default.
       const [updated] = await db.update(riskConfigs)
         .set({ minRiskReward: 1.8, updatedAt: new Date() })
