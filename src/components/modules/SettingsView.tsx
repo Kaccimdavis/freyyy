@@ -421,7 +421,7 @@ export function SettingsView({
         </div>
         <div className="mt-3">
           <Button variant="secondary" size="sm" className="w-full" onClick={() => { setAuthMode(data.isAuthenticated ? "password" : "login"); setOpen(open === "edit" ? null : "edit"); }}>
-            <Pencil className="h-3.5 w-3.5" /> Edit details & password
+            <Pencil className="h-3.5 w-3.5" /> Edit details
           </Button>
         </div>
         {open === "edit" && (
