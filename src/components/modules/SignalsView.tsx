@@ -229,7 +229,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
       <button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>
       {navigation}
     </>} />
-    <section className="space-y-2.5" aria-label="Monthly journal performance">
+    <section className="space-y-2.5" aria-label="All-history journal performance">
       <div className="freyr-section-caption"><SectionLabel>History to date</SectionLabel><SectionLabel>Performance</SectionLabel><SectionLabel>All recorded trades</SectionLabel></div>
       <div className="grid grid-cols-3 gap-2">
         <KpiStat label="Win rate" value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" featured />
