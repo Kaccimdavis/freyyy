@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { journalEntries, signals, strategies } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
+import { FREYR_BUILT_IN_STRATEGIES } from "@/lib/strategies/catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,12 @@ const CreateStrategySchema = z.object({
 export async function GET() {
   try {
     const { user } = await getActiveUser();
+    const existingBuiltIns = await db.select({ name: strategies.name }).from(strategies).where(eq(strategies.userId, user.id));
+    const existingNames = new Set(existingBuiltIns.map((item) => item.name));
+    const missingBuiltIns = FREYR_BUILT_IN_STRATEGIES.filter((item) => !existingNames.has(item.name));
+    if (missingBuiltIns.length) {
+      await db.insert(strategies).values(missingBuiltIns.map((item) => ({ ...item, userId: user.id })));
+    }
     const [list, journal, sigs] = await Promise.all([
       db
         .select()
