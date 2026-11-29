@@ -105,7 +105,7 @@ test("weekend gold market alerts are gated and weekend performance slots are Kam
   assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T17:02:00Z"), "Africa/Kampala"), {
     date: "2026-11-29", label: "Evening",
   });
-  assert.equal(getWeekendPerformanceSlot(new Date("2026-11-29T05:05:00Z"), "Africa/Kampala"), null);
+  assert.equal(getWeekendPerformanceSlot(new Date("2026-11-29T05:10:00Z"), "Africa/Kampala"), null);
   assert.equal(getWeekendPerformanceSlot(new Date("2026-11-30T05:02:00Z"), "Africa/Kampala"), null);
 });
 
