@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOpenSignal, isTargetHit, signalPriceOutcome, nextSignalStatuses, publishingGate, SIGNAL_COOLDOWN_MS, SIGNAL_MAX_AGE_MS, signalDeadline, validSignalLevels } from "../src/lib/signal-policy.ts";
+import { isOpenSignal, isTargetHit, signalPriceOutcome, nextSignalStatuses, publishingGate, SIGNAL_COOLDOWN_MS, SIGNAL_MAX_AGE_MS, SIGNAL_MIN_CONFIDENCE, meetsSignalConfidenceFloor, signalDeadline, validSignalLevels } from "../src/lib/signal-policy.ts";
 import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
 
 const start = new Date("2026-11-24T10:00:00Z");
@@ -79,4 +79,15 @@ test("adaptive TP validates direction and supports sell targets", () => {
   const sell = calculateAdaptiveTakeProfit({ side: "SELL", entry: 4000, stopLoss: 4010, atr: 10, momentumScore: 80, volatilityPct: 0.3, minRiskReward: 1.5 });
   assert.ok(sell && sell.takeProfit < 4000);
   assert.equal(calculateAdaptiveTakeProfit({ side: "BUY", entry: 4000, stopLoss: 4010, atr: 10, momentumScore: 80, volatilityPct: 0.3 }), null);
+});
+
+
+test("ordinary signal confidence floor is exactly 70 with no artificial upper cap below 100", () => {
+  assert.equal(SIGNAL_MIN_CONFIDENCE, 70);
+  assert.equal(meetsSignalConfidenceFloor(69), false);
+  assert.equal(meetsSignalConfidenceFloor(70), true);
+  assert.equal(meetsSignalConfidenceFloor(92), true);
+  assert.equal(meetsSignalConfidenceFloor(100), true);
+  assert.equal(meetsSignalConfidenceFloor(100.1), false);
+  assert.equal(meetsSignalConfidenceFloor(Number.NaN), false);
 });
