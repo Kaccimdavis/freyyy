@@ -211,10 +211,8 @@ export async function runMultiEngineAnalysis(params: {
 
   const enabledFootprint = { ...DEFAULT_FOOTPRINT_CONFLUENCES, ...(params.footprintConfluences ?? {}) };
   const activeFootprintConfluences = modflow.confluences.filter((item) => enabledFootprint[item.key] && item.triggered);
-  const bullishFootprintCount = activeFootprintConfluences.filter((item) => item.direction === "BULLISH").length;
-  const bearishFootprintCount = activeFootprintConfluences.filter((item) => item.direction === "BEARISH").length;
-  // Correlated candle-derived readings are one capped adjustment, not independent engines.
-  const footprintAdjustment = Math.max(-8, Math.min(8, (bullishFootprintCount - bearishFootprintCount) * 4));
+  // Keep Flip and Absorption as independent evidence; they do not alter Freyr's score or trade direction.
+  const footprintAdjustment = 0;
 
   // 4. Fundamental Intelligence Engine (Forex Factory gold-sensitive / high-impact window guard)
   const now = Date.now();

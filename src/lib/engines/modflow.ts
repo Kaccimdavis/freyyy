@@ -37,47 +37,39 @@ function detectFootprintConfluences(deltaBars: DeltaBar[]): FootprintConfluenceR
     value > 0 ? "BULLISH" : value < 0 ? "BEARISH" : "NEUTRAL";
   const latest = deltaBars[deltaBars.length - 1];
   const prior = deltaBars[deltaBars.length - 2];
-  const last3 = deltaBars.slice(-3);
-  const last4 = deltaBars.slice(-4);
   const priceDirection = latest && prior ? sign(latest.close - prior.close) : 0;
 
-  const flip = Boolean(latest && prior && sign(latest.delta) !== 0 && sign(prior.delta) !== 0 &&
-    sign(latest.delta) !== sign(prior.delta) && sign(latest.delta) === priceDirection &&
-    Math.abs(latest.delta) >= Math.abs(prior.delta) * 0.75);
+  // Delta Flip: estimated delta changes sign and price confirms the new direction.
+  const flip = Boolean(
+    latest && prior &&
+    sign(latest.delta) !== 0 &&
+    sign(prior.delta) !== 0 &&
+    sign(latest.delta) !== sign(prior.delta) &&
+    Math.abs(latest.imbalancePct) >= 15 &&
+    sign(latest.delta) === priceDirection
+  );
   const flipReading: FootprintConfluenceReading = flip && latest
-    ? { ...neutral("deltaFlip", "Delta Flip", "Estimated delta reversed sign and the latest candle closed in the new direction."),
-        triggered: true, direction: direction(latest.delta), strength: Math.min(90, Math.round(60 + Math.abs(latest.delta) / Math.max(1, latest.totalVolume) * 30)) }
-    : neutral("deltaFlip", "Delta Flip", "No sign reversal with matching price response in the latest two bars.");
+    ? {
+        ...neutral("deltaFlip", "Delta Flip", "Estimated candle delta reversed sign with at least 15% imbalance and a confirming close direction."),
+        triggered: true,
+        direction: direction(latest.delta),
+        strength: Math.min(90, Math.round(60 + Math.abs(latest.imbalancePct) * 0.3)),
+      }
+    : neutral("deltaFlip", "Delta Flip", "No qualifying estimated-delta reversal with price confirmation on the latest completed bar.");
 
-  const surgeSide = last3.length === 3 ? sign(last3[0].delta) : 0;
-  const surge = surgeSide !== 0 && last3.every((bar) => sign(bar.delta) === surgeSide) &&
-    Math.abs(last3[1].delta) > Math.abs(last3[0].delta) * 1.08 &&
-    Math.abs(last3[2].delta) > Math.abs(last3[1].delta) * 1.08 &&
-    sign(last3[2].close - last3[0].close) === surgeSide;
-  const surgeReading: FootprintConfluenceReading = surge
-    ? { ...neutral("deltaSurge", "Delta Surge", "Estimated delta magnitude expanded across three consecutive bars with price displacement in the same direction."),
-        triggered: true, direction: direction(surgeSide), strength: 75 }
-    : neutral("deltaSurge", "Delta Surge", "No three-bar expansion in estimated delta with matching price displacement.");
-
-  const transitionBase = last4.slice(0, 3);
-  const transitionSide = transitionBase.length === 3 ? sign(transitionBase[0].delta) : 0;
-  const transition = transitionSide !== 0 && transitionBase.every((bar) => sign(bar.delta) === transitionSide) &&
-    Math.abs(transitionBase[1].delta) < Math.abs(transitionBase[0].delta) &&
-    Math.abs(transitionBase[2].delta) < Math.abs(transitionBase[1].delta) &&
-    sign(latest?.delta ?? 0) === -transitionSide && priceDirection === -transitionSide;
-  const transitionReading: FootprintConfluenceReading = transition
-    ? { ...neutral("deltaTransition", "Delta Transition", "Prior-side estimated pressure weakened across three bars before opposite-side pressure emerged with price confirmation."),
-        triggered: true, direction: direction(-transitionSide), strength: 72 }
-    : neutral("deltaTransition", "Delta Transition", "No weakening pressure sequence followed by a confirmed opposing delta bar.");
-
+  // Delta Absorption Candidate: relative volume, compressed body and a defended rejection wick.
   const absorptionSide = latest?.absorption === "BULL_ABSORPTION" ? "BULLISH" :
     latest?.absorption === "BEAR_ABSORPTION" ? "BEARISH" : "NEUTRAL";
   const absorptionReading: FootprintConfluenceReading = absorptionSide !== "NEUTRAL"
-    ? { ...neutral("deltaAbsorption", "Delta Absorption", "High relative volume, a compressed candle body and a defended wick suggest possible absorption; aggressor side is not verified."),
-        triggered: true, direction: absorptionSide, strength: 65 }
-    : neutral("deltaAbsorption", "Delta Absorption", "No candle-proxy absorption pattern detected on the latest bar.");
+    ? {
+        ...neutral("deltaAbsorption", "Delta Absorption", "High relative candle volume, compressed body and a defended rejection wick suggest possible absorption; passive orders are not directly verified."),
+        triggered: true,
+        direction: absorptionSide,
+        strength: 65,
+      }
+    : neutral("deltaAbsorption", "Delta Absorption", "No candle-derived absorption candidate detected on the latest completed bar.");
 
-  return [flipReading, surgeReading, transitionReading, absorptionReading];
+  return [flipReading, absorptionReading];
 }
 
 export interface VolumeProfileBucket {
@@ -212,7 +204,7 @@ export function runModFlowAnalysis(params: {
       "Reference venue reports zero volume on FX/index feed; directional pressure estimated from candle close position and explicitly constrained."
     );
   }
-  validationNotes.push("Delta Flip, Surge, Transition and Absorption are currently candle-derived proxies, not exchange-classified aggressor-side trade prints.");
+  validationNotes.push("Delta Flip and Delta Absorption are independent candle-derived estimates; they are not exchange-classified aggressor-side trade prints or proof of passive order absorption.");
   if (orderBook.status === "UNAVAILABLE") {
     validationNotes.push("L2 order book unavailable for this instrument; book pressure excluded from weighting.");
   } else if (orderBook.status === "CACHED") {
