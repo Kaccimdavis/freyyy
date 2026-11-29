@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { Button, cleanCopy, DirectionBadge, ErrorBanner, INPUT_CLS, KpiStat, LABEL_CLS, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, cleanCopy, DirectionBadge, ErrorBanner, INPUT_CLS, LABEL_CLS, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, nextSignalStatuses, statusLabel, type SignalStatus } from "@/lib/signal-policy";
 import { summarizePerformance, type PerformanceEntry } from "@/lib/performance";
 import { getInstrument } from "@/lib/market-data";
@@ -29,6 +29,16 @@ const MARKET_META: Record<string, [string, string, number]> = {
 };
 const marketName = (symbol: string) => MARKET_META[symbol] ?? ([symbol, "", 2] as const);
 const compactPips = (value: number) => `${value > 0 ? "+" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}`;
+function SummaryStat({ label, value, tone = "neutral" }: { label: string; value: ReactNode; tone?: "neutral" | "bull" | "bear" | "accent" }) {
+  const color = tone === "bull" ? "text-bull" : tone === "bear" ? "text-bear" : "text-ink";
+  return <div className="min-w-0 space-y-1.5">
+    <p className="truncate text-center text-[9px] font-semibold uppercase leading-tight tracking-[0.075em] text-ink-secondary sm:text-[10px]">{label}</p>
+    <div className="freyr-card flex min-h-[73px] min-w-0 flex-col items-center justify-center px-1.5 py-2.5 text-center sm:min-h-[91px]">
+      <div className={cn("text-[clamp(17px,5.6vw,27px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{value}</div>
+    </div>
+  </div>;
+}
+
 const countdown = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
@@ -225,9 +235,9 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     <PageHero title="Freyr" actions={<button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>} />
     <section className="space-y-2.5" aria-label="Trading performance">
       <div className="grid grid-cols-3 gap-2">
-        <KpiStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" featured />
-        <KpiStat label="Performance" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} featured />
-        <KpiStat label="My trades to date" value={performance?.trades ?? "—"} featured />
+        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" />
+        <SummaryStat label="Performance" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} />
+        <SummaryStat label="Trades to date" value={performance?.trades ?? "—"} />
       </div>
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
