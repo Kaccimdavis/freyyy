@@ -1,3 +1,4 @@
+export const SIGNAL_MIN_CONFIDENCE = 70;
 export const SIGNAL_MAX_AGE_MS = 3 * 60 * 60_000;
 export const SIGNAL_COOLDOWN_MS = 10 * 60_000;
 // The partial-target state is retained for previously published signals only.
