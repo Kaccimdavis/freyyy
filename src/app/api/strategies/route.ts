@@ -21,7 +21,7 @@ const CreateStrategySchema = z.object({
   indicators: z.array(z.string().min(1)).min(1).max(10),
   confirmationsRequired: z.number().int().min(2).max(6).default(3),
   minConfidence: z.number().int().min(70).max(100).default(70),
-  minRiskReward: z.number().min(1.2).max(8).default(2.0),
+  minRiskReward: z.number().min(1.2).max(8).default(1.8),
   sessionFilters: z.array(z.enum(["Asian", "London", "New York"])).min(1),
   isActive: z.boolean().default(false), // safest default: test strategy before signal publishing
   rules: z.object({
