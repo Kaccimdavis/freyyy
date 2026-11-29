@@ -221,7 +221,9 @@ export async function GET(req: NextRequest) {
             gte(alerts.createdAt, new Date(now - 10 * 60_000)),
           )),
         ]);
-        const categoryEnabled: Record<string, boolean> = {
+        const categoryEnabled: Record<string, boolean> = weekendClosed ? {
+          WEEKLY_PERFORMANCE: true,
+        } : {
           SIGNAL: prefs.newSignals ?? true,
           ENTRY_ZONE: prefs.entryZone ?? true,
           LIQUIDITY_SWEEP: prefs.liquiditySweeps ?? true,
@@ -232,7 +234,6 @@ export async function GET(req: NextRequest) {
           INVALIDATION: prefs.invalidations ?? true,
           SYSTEM: prefs.systemErrors ?? true,
           FEED: prefs.systemErrors ?? true,
-          WEEKLY_PERFORMANCE: true,
         };
         for (const alert of pendingAlerts) {
           if (!categoryEnabled[alert.category]) {
