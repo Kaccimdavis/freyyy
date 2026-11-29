@@ -5,6 +5,7 @@ import {
   type Candle,
 } from "../market-data";
 import type { BacktestTradeRecord, EquityPoint, StrategyRuleSet } from "@/db/schema";
+import { isMarketWeekendClosed } from "@/lib/market-schedule";
 
 export interface BacktestInput {
   symbol: string;
@@ -230,6 +231,9 @@ export function runHistoricalBacktest(input: BacktestInput): BacktestOutput {
       }
       continue;
     }
+
+    // Do not open new positions during the spot-market weekend closure.
+    if (isMarketWeekendClosed(symbol, c.time)) continue;
 
     // Check session filter before looking for signal
     const session = classifySessionFromTimestamp(c.time);
