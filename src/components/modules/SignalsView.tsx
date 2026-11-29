@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Button, cleanCopy, DirectionBadge, ErrorBanner, INPUT_CLS, KpiStat, LABEL_CLS, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatMonthLabel, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, nextSignalStatuses, statusLabel, type SignalStatus } from "@/lib/signal-policy";
-import { calendarDay, summarizePerformance, type PerformanceEntry } from "@/lib/performance";
+import { summarizePerformance, type PerformanceEntry } from "@/lib/performance";
 import { getInstrument } from "@/lib/market-data";
 import { MarketWatch, type MarketPulse } from "./MarketWatch";
 
@@ -18,6 +18,7 @@ interface Signal {
 interface SignalData {
   signals: Signal[];
   cooldown: { hasOpen: boolean; remainingMs: number; nextAvailableAt: string | null };
+  marketStatus?: { symbol: string; isClosed: boolean; timezone: string; reason: string; nextOpen: string };
 }
 
 const MARKET_META: Record<string, [string, string, number]> = {
@@ -127,14 +128,9 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
     }).catch(() => { if (!controller.signal.aborted) setPerformanceError(true); });
     return () => controller.abort();
   }, [revision]);
-  const today = calendarDay(now, timezone);
-  const month = today.slice(0, 7);
   const performance = useMemo(() => {
     if (!journal) return undefined;
-    const entries = journal.entries.filter((trade) => {
-      const day = calendarDay(trade.tradedAt, timezone);
-      return day.startsWith(month) && day <= today;
-    });
+    const entries = journal.entries;
     const summary = summarizePerformance(entries);
     const netPips = entries.reduce((total, trade) => {
       const pipSize = getInstrument(trade.symbol).pipSize;
@@ -144,7 +140,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
       return total + priceMove / pipSize;
     }, 0);
     return { ...summary, netPips };
-  }, [journal, month, today, timezone]);
+  }, [journal]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -234,7 +230,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
       {navigation}
     </>} />
     <section className="space-y-2.5" aria-label="Monthly journal performance">
-      <div className="freyr-section-caption"><SectionLabel>{formatMonthLabel(month)}</SectionLabel><SectionLabel>Performance</SectionLabel><SectionLabel>Month to date</SectionLabel></div>
+      <div className="freyr-section-caption"><SectionLabel>History to date</SectionLabel><SectionLabel>Performance</SectionLabel><SectionLabel>All recorded trades</SectionLabel></div>
       <div className="grid grid-cols-3 gap-2">
         <KpiStat label="Win rate" value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" featured />
         <KpiStat label="Net Pips" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} featured />
@@ -243,6 +239,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets, navigation
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
     <SegmentedControl options={[{ value: "active", label: "Active" }, { value: "closed", label: "Closed" }]} value={tab} onChange={setTab} ariaLabel="Signal views" />
+    {data?.marketStatus?.isClosed && <div className="freyr-notice" role="status"><span>{data.marketStatus.reason} Reopens {data.marketStatus.nextOpen}.</span></div>}
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
     {row && <CurrentSignal signal={row} now={now} timezone={timezone} onOpen={() => { setAuditError(""); setSelectedId(row.id); }} />}
     {!row && !loadError && <section className="freyr-signal-empty" aria-label={tab === "active" ? "Signal availability" : "Signal archive"}>
