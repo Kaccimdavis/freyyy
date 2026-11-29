@@ -107,6 +107,9 @@ export async function POST(req: NextRequest) {
     let logicType: StrategyRuleSet["logicType"] = d.logicType ?? "liquidity_sweep_bos";
     let emaFast = 12;
     let emaSlow = 30;
+    let slAtrMultiple = d.slAtrMultiple;
+    let tpRiskMultiple = d.tpRiskMultiple;
+    let sessionFilter: typeof d.sessionFilter = d.sessionFilter;
 
     if (d.strategyId) {
       const found = await db
@@ -114,12 +117,22 @@ export async function POST(req: NextRequest) {
         .from(strategies)
         .where(and(eq(strategies.id, d.strategyId), eq(strategies.userId, user.id)))
         .limit(1);
-      if (found[0]) {
-        strategyId = found[0].id;
-        strategyName = found[0].name;
-        logicType = found[0].rules.logicType;
-        emaFast = found[0].rules.emaFast ?? 12;
-        emaSlow = found[0].rules.emaSlow ?? 30;
+      if (!found[0]) {
+        return NextResponse.json({ error: "Strategy not found in this workspace." }, { status: 404 });
+      }
+      strategyId = found[0].id;
+      strategyName = found[0].name;
+      logicType = found[0].rules.logicType;
+      emaFast = found[0].rules.emaFast ?? 12;
+      emaSlow = found[0].rules.emaSlow ?? 30;
+      slAtrMultiple = found[0].rules.slAtrMultiple ?? slAtrMultiple;
+      tpRiskMultiple = found[0].rules.tpRiskMultiple ?? tpRiskMultiple;
+      if (d.sessionFilter === "ALL") {
+        const allowed = found[0].sessionFilters;
+        sessionFilter = allowed.includes("London") && allowed.includes("New York") ? "London+NY"
+          : allowed.includes("London") ? "London"
+          : allowed.includes("New York") ? "New York"
+          : allowed.includes("Asian") ? "Asian" : "ALL";
       }
     }
 
@@ -157,11 +170,11 @@ export async function POST(req: NextRequest) {
       candles: series.candles,
       initialBalance: d.initialBalance,
       riskPercent: d.riskPercent,
-      slAtrMultiple: d.slAtrMultiple,
-      tpRiskMultiple: d.tpRiskMultiple,
+      slAtrMultiple,
+      tpRiskMultiple,
       spreadPoints: d.spreadPoints,
       commissionPerLot: d.commissionPerLot,
-      sessionFilter: d.sessionFilter,
+      sessionFilter,
       emaFast,
       emaSlow,
     });
@@ -181,11 +194,11 @@ export async function POST(req: NextRequest) {
         endDate: actualEnd,
         initialBalance: d.initialBalance,
         riskPercent: d.riskPercent,
-        slAtrMultiple: d.slAtrMultiple,
-        tpRiskMultiple: d.tpRiskMultiple,
+        slAtrMultiple,
+        tpRiskMultiple,
         spreadPoints: d.spreadPoints,
         commissionPerLot: d.commissionPerLot,
-        sessionFilter: d.sessionFilter,
+        sessionFilter,
         dataSource: `${series.source} · ${series.candles.length} historical bars`,
         isSimulated: true,
         totalTrades: result.totalTrades,
