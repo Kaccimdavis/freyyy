@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Activity,
   Bell,
@@ -26,22 +27,35 @@ import {
 import type { Timeframe } from "@/lib/market-data";
 import type { AppearanceMode } from "@/db/schema";
 import { cn, formatPrice, formatDataStatus, cleanCopy, ModalSheet, type NavTab } from "@/components/ui/primitives";
-import { OverviewView } from "@/components/modules/OverviewView";
-import { MarketsView } from "@/components/modules/MarketsView";
-import { AiAnalystView } from "@/components/modules/AiAnalystView";
 import { SignalsView } from "@/components/modules/SignalsView";
 import type { MarketPulse } from "@/components/modules/MarketWatch";
-import { ModFlowView } from "@/components/modules/ModFlowView";
-import { LiquidityView } from "@/components/modules/LiquidityView";
-import { StrategiesView } from "@/components/modules/StrategiesView";
-import { BacktestingView } from "@/components/modules/BacktestingView";
-import { RiskView } from "@/components/modules/RiskView";
-import { CalendarView } from "@/components/modules/CalendarView";
-import { JournalView } from "@/components/modules/JournalView";
-import { AnalyticsView } from "@/components/modules/AnalyticsView";
-import { AlertsView } from "@/components/modules/AlertsView";
-import { AutomationView } from "@/components/modules/AutomationView";
-import { SettingsView } from "@/components/modules/SettingsView";
+
+function ModuleSkeleton() {
+  return <section aria-label="Loading workspace module" aria-busy="true" className="space-y-4 p-4 sm:p-6">
+    <div className="h-7 w-40 animate-pulse rounded-lg bg-ink/[0.08]" />
+    <div className="h-4 w-64 max-w-full animate-pulse rounded bg-ink/[0.06]" />
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {Array.from({ length: 3 }, (_, i) => <div key={i} className="freyr-card h-24 animate-pulse bg-ink/[0.04]" />)}
+    </div>
+    <div className="freyr-card h-56 animate-pulse bg-ink/[0.04]" />
+    <div className="freyr-card h-36 animate-pulse bg-ink/[0.04]" />
+  </section>;
+}
+
+const OverviewView = dynamic(() => import("@/components/modules/OverviewView").then((m) => m.OverviewView), { loading: () => <ModuleSkeleton /> });
+const MarketsView = dynamic(() => import("@/components/modules/MarketsView").then((m) => m.MarketsView), { loading: () => <ModuleSkeleton /> });
+const AiAnalystView = dynamic(() => import("@/components/modules/AiAnalystView").then((m) => m.AiAnalystView), { loading: () => <ModuleSkeleton /> });
+const ModFlowView = dynamic(() => import("@/components/modules/ModFlowView").then((m) => m.ModFlowView), { loading: () => <ModuleSkeleton /> });
+const LiquidityView = dynamic(() => import("@/components/modules/LiquidityView").then((m) => m.LiquidityView), { loading: () => <ModuleSkeleton /> });
+const StrategiesView = dynamic(() => import("@/components/modules/StrategiesView").then((m) => m.StrategiesView), { loading: () => <ModuleSkeleton /> });
+const BacktestingView = dynamic(() => import("@/components/modules/BacktestingView").then((m) => m.BacktestingView), { loading: () => <ModuleSkeleton /> });
+const RiskView = dynamic(() => import("@/components/modules/RiskView").then((m) => m.RiskView), { loading: () => <ModuleSkeleton /> });
+const CalendarView = dynamic(() => import("@/components/modules/CalendarView").then((m) => m.CalendarView), { loading: () => <ModuleSkeleton /> });
+const JournalView = dynamic(() => import("@/components/modules/JournalView").then((m) => m.JournalView), { loading: () => <ModuleSkeleton /> });
+const AnalyticsView = dynamic(() => import("@/components/modules/AnalyticsView").then((m) => m.AnalyticsView), { loading: () => <ModuleSkeleton /> });
+const AlertsView = dynamic(() => import("@/components/modules/AlertsView").then((m) => m.AlertsView), { loading: () => <ModuleSkeleton /> });
+const AutomationView = dynamic(() => import("@/components/modules/AutomationView").then((m) => m.AutomationView), { loading: () => <ModuleSkeleton /> });
+const SettingsView = dynamic(() => import("@/components/modules/SettingsView").then((m) => m.SettingsView), { loading: () => <ModuleSkeleton /> });
 
 interface NavItem {
   id: NavTab;
