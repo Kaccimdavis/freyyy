@@ -13,6 +13,7 @@ import {
 } from "@/lib/market-data";
 import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
 import { expireDueSignals } from "@/lib/signal-cooldown";
+import { isMarketWeekendClosed } from "@/lib/market-schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,18 @@ function authorized(req: NextRequest): boolean {
   const expectedBuffer = Buffer.from(secret);
   const suppliedBuffer = Buffer.from(supplied);
   return expectedBuffer.length === suppliedBuffer.length && timingSafeEqual(expectedBuffer, suppliedBuffer);
+}
+
+
+function getWeekendPerformanceSlot(at: Date): "morning" | "evening" | null {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(at).map(({ type, value }) => [type, value]));
+  if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
+  if (parts.minute !== "00") return null;
+  if (parts.hour === "08") return "morning";
+  if (parts.hour === "20") return "evening";
+  return null;
 }
 
 export async function GET(req: NextRequest) {
@@ -50,13 +63,16 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const nowDate = new Date();
+    const now = nowDate.getTime();
+    const weekendClosed = isMarketWeekendClosed("XAUUSD", nowDate);
+    const performanceSlot = weekendClosed ? getWeekendPerformanceSlot(nowDate) : null;
     const [allUsers, m15, calendar] = await Promise.all([
       db.select().from(users),
-      fetchCandles("XAUUSD", "15m"),
-      fetchEconomicCalendar(),
+      weekendClosed ? Promise.resolve(null) : fetchCandles("XAUUSD", "15m"),
+      weekendClosed ? Promise.resolve(null) : fetchEconomicCalendar(),
     ]);
-    const feedHealth = getFeedHealth();
-    const now = Date.now();
+    const feedHealth = weekendClosed ? [] : getFeedHealth();
     let scannedUsers = 0;
     let createdAlerts = 0;
     let sentPush = 0;
@@ -70,13 +86,47 @@ export async function GET(req: NextRequest) {
         db.select().from(signals).where(eq(signals.userId, user.id)),
       ]);
 
-      if (m15.status === "UNAVAILABLE") {
+      if (weekendClosed) {
+        // Weekend mode is deliberately quiet: only the scheduled weekly performance report is generated.
+        if (performanceSlot && prefs?.browserEnabled) {
+          const subscriptions = await db.select({ endpoint: pushSubscriptions.endpoint })
+            .from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id));
+          if (subscriptions.length) {
+            const weekStart = now - 7 * 24 * 60 * 60_000;
+            const recentSignals = openSignals.filter((item) =>
+              !item.fingerprint.startsWith("seed-") && item.publishedAt.getTime() >= weekStart
+            );
+            const resolved = recentSignals.filter((item) =>
+              item.status === "TP_HIT" || item.status === "TP2_REACHED" || item.status === "SL_HIT"
+            );
+            const wins = resolved.filter((item) => item.status === "TP_HIT" || item.status === "TP2_REACHED");
+            const losses = resolved.filter((item) => item.status === "SL_HIT");
+            const winR = wins.reduce((sum, item) => sum + item.riskReward, 0);
+            const lossR = losses.length;
+            const netR = winR - lossR;
+            const winRate = resolved.length ? (wins.length / resolved.length) * 100 : 0;
+            const profitFactor = lossR > 0 ? winR / lossR : (winR > 0 ? 99 : 0);
+            const title = `FREYR Weekly Performance · ${performanceSlot === "morning" ? "Morning" : "Evening"} · ${new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", dateStyle: "short" }).format(nowDate)}`;
+            const [alreadySent] = await db.select({ id: alerts.id }).from(alerts).where(and(
+              eq(alerts.userId, user.id), eq(alerts.title, title),
+            )).limit(1);
+            if (!alreadySent) {
+              generated.push({
+                userId: user.id, category: "WEEKLY_PERFORMANCE", severity: "INFO", symbol: "XAUUSD",
+                title,
+                message: `Last 7 days: ${recentSignals.length} signals published; ${resolved.length} resolved (${wins.length} wins, ${losses.length} losses); win rate ${winRate.toFixed(1)}%; net ${netR >= 0 ? "+" : ""}${netR.toFixed(2)}R; profit factor ${profitFactor.toFixed(2)}. Only confirmed TP/SL outcomes are counted; pending, invalidated and expired signals are excluded.`,
+              });
+            }
+          }
+        }
+      } else {
+      if (!weekendClosed && m15?.status === "UNAVAILABLE") {
         generated.push({
           userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "XAUUSD",
           title: "Gold Data Feed Interruption Detected",
           message: `XAUUSD market feed is unavailable (${m15.error ?? "network error"}). Signal monitoring is degraded until restored.`,
         });
-      } else if (m15.candles.length >= 15) {
+      } else if (!weekendClosed && m15 && m15.candles.length >= 15) {
         const liquidity = analyzeLiquidityAndStructure({ symbol: "XAUUSD", timeframe: "15m", candles: m15.candles });
         const lastPrice = m15.candles[m15.candles.length - 1].close;
         const event = liquidity.lastStructureEvent;
@@ -110,7 +160,7 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      const upcoming = calendar.events.find((event) =>
+      const upcoming = calendar?.events.find((event) =>
         event.impact === "High" && event.isGoldSensitive && event.timestamp > now && event.timestamp <= now + 12 * 3600_000
       );
       if (upcoming) {
@@ -121,7 +171,9 @@ export async function GET(req: NextRequest) {
           message: `Scheduled in ${hours}h · Forecast ${upcoming.forecast} vs Prior ${upcoming.previous}. Guard gold positions for release volatility.`,
         });
       }
+      }
 
+      if (!weekendClosed) {
       for (const health of feedHealth) {
         if (health.status === "UNAVAILABLE") generated.push({
           userId: user.id, category: "FEED", severity: "CRITICAL", symbol: "SYSTEM",
@@ -129,8 +181,11 @@ export async function GET(req: NextRequest) {
           message: health.lastError ?? "Upstream feed temporarily unreachable.",
         });
       }
+      }
 
-      const enabled: Record<string, boolean> = {
+      const enabled: Record<string, boolean> = weekendClosed ? {
+        WEEKLY_PERFORMANCE: true,
+      } : {
         FEED: prefs?.systemErrors ?? true,
         STRUCTURE: prefs?.bosChoch ?? true,
         LIQUIDITY_SWEEP: prefs?.liquiditySweeps ?? true,
@@ -177,6 +232,7 @@ export async function GET(req: NextRequest) {
           INVALIDATION: prefs.invalidations ?? true,
           SYSTEM: prefs.systemErrors ?? true,
           FEED: prefs.systemErrors ?? true,
+          WEEKLY_PERFORMANCE: true,
         };
         for (const alert of pendingAlerts) {
           if (!categoryEnabled[alert.category]) {
