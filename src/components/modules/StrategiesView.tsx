@@ -407,7 +407,7 @@ export function StrategiesView({
             </div>
             <div>
               <label className={LABEL_CLS}>Min Confidence %</label>
-              <input type="number" min={50} max={92} value={form.minConfidence} onChange={(e) => setForm({ ...form, minConfidence: Number(e.target.value) })} className={cn(INPUT_CLS, "font-mono")} />
+              <input type="number" min={70} max={100} value={form.minConfidence} onChange={(e) => setForm({ ...form, minConfidence: Number(e.target.value) })} className={cn(INPUT_CLS, "font-mono")} />
             </div>
             <div>
               <label className={LABEL_CLS}>Min R:R Target</label>
