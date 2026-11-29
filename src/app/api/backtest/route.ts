@@ -28,6 +28,8 @@ export async function GET() {
         if (existingNames.has(item.name)) {
           await tx.update(strategies).set({ minConfidence: 70 })
             .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), lt(strategies.minConfidence, 70)));
+          await tx.update(strategies).set({ minRiskReward: 1.8 })
+            .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), eq(strategies.minRiskReward, 2.0)));
         }
       }
       const missing = BUILT_IN_STRATEGIES.filter((item) => !existingNames.has(item.name));
