@@ -62,11 +62,11 @@ const RequestSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("manual"), symbol: SymbolSchema.default("XAUUSD"), direction: z.enum(["BUY", "SELL"]),
     entryPrice: z.number().positive(), stopLoss: z.number().positive(), takeProfit: z.number().positive(),
-    confidence: z.number().int().min(80).max(95), timeframe: FrameSchema.default("15m"), strategyName: z.string().trim().min(2).max(120),
+    confidence: z.number().int().min(70).max(100), timeframe: FrameSchema.default("15m"), strategyName: z.string().trim().min(2).max(120),
     marketConditions: z.string().trim().min(4).max(500), confirmations: z.array(z.string().trim().min(2).max(200)).min(2).max(10),
     invalidationRule: z.string().trim().min(4).max(300), initialStatus: z.enum(["PENDING", "ACTIVE"]).default("PENDING"), strategyId: z.number().int().positive().optional(),
   }).strict(),
-  z.object({ mode: z.literal("ai"), symbol: SymbolSchema.default("XAUUSD"), timeframe: FrameSchema.default("15m"), confidenceThreshold: z.number().min(80).max(95).default(80), strategyId: z.number().int().positive().optional() }),
+  z.object({ mode: z.literal("ai"), symbol: SymbolSchema.default("XAUUSD"), timeframe: FrameSchema.default("15m"), confidenceThreshold: z.number().min(70).max(100).default(70), strategyId: z.number().int().positive().optional() }),
 ]);
 
 function gateResponse(gate: { hasOpen: boolean; remainingMs: number; nextAvailableAt: string | null }) {
