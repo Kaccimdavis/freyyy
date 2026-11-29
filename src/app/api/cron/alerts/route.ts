@@ -161,7 +161,8 @@ export async function GET(req: NextRequest) {
   
       }
       const enabled: Record<string, boolean> = {
-        FEED: prefs?.systemErrors ?? true,\n        WEEKLY_PERFORMANCE: true,
+        FEED: prefs?.systemErrors ?? true,
+        WEEKLY_PERFORMANCE: true,
         STRUCTURE: prefs?.bosChoch ?? true,
         LIQUIDITY_SWEEP: prefs?.liquiditySweeps ?? true,
         VOLATILITY: prefs?.volatility ?? true,
@@ -206,7 +207,8 @@ export async function GET(req: NextRequest) {
           VOLATILITY: prefs.volatility ?? true,
           INVALIDATION: prefs.invalidations ?? true,
           SYSTEM: prefs.systemErrors ?? true,
-          FEED: prefs.systemErrors ?? true,\n          WEEKLY_PERFORMANCE: true,
+          FEED: prefs.systemErrors ?? true,
+          WEEKLY_PERFORMANCE: true,
         };
         for (const alert of pendingAlerts) {
           if (!categoryEnabled[alert.category]) {
