@@ -31,6 +31,37 @@ export function predictionFor(event: EconomicEvent): "BUY" | "SELL" | null {
   return usdSupportive ? "SELL" : "BUY";
 }
 
+/** Explain the pre-release gold direction using the same forecast-vs-previous rule as predictionFor. */
+export function predictionRationale(input: {
+  title: string;
+  currency: string;
+  impact: string;
+  forecast: string;
+  previous: string;
+  direction: "BUY" | "SELL";
+}): string {
+  const forecast = comparable(input.forecast);
+  const previous = comparable(input.previous);
+  if (!forecast || !previous || forecast.percent !== previous.percent) {
+    return `Gold ${input.direction}: the supported pre-release model selected this side, but the forecast and previous figures are not directly comparable. This is a conditional forecast, not a confirmed market outcome.`;
+  }
+
+  const higher = forecast.value > previous.value;
+  const lower = forecast.value < previous.value;
+  const inverse = /(unemployment|jobless|claims)/i.test(input.title);
+  const usdSupportive = inverse ? lower : higher;
+  const usdRead = usdSupportive ? "USD-supportive" : "USD-negative";
+  const goldRead = input.direction === "BUY"
+    ? "The model therefore expects a softer USD to support gold."
+    : "The model therefore expects a firmer USD to pressure gold.";
+  const comparison = higher ? "higher" : lower ? "lower" : "unchanged";
+  const driver = inverse
+    ? "For this labour-market measure, a lower reading is treated as stronger for the USD."
+    : "For this indicator, a higher reading is treated as stronger for the USD.";
+
+  return `Gold ${input.direction}: the forecast (${input.forecast}) is ${comparison} than the previous reading (${input.previous}). ${driver} The model classifies this comparison as ${usdRead}. ${goldRead} This is a pre-release, conditional inference; the actual figure and market reaction can differ.`;
+}
+
 export function hasActualPrint(event: EconomicEvent) {
   const value = event.actual.trim();
   return value !== "" && !/^(?:—|–|-|pending|n\/a|na)$/i.test(value);
