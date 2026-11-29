@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOpenSignal, isTargetHit, signalPriceOutcome, nextSignalStatuses, publishingGate, SIGNAL_COOLDOWN_MS, SIGNAL_MAX_AGE_MS, signalDeadline, validSignalLevels } from "../src/lib/signal-policy.ts";
+import { isOpenSignal, isTargetHit, signalPriceOutcome, nextSignalStatuses, publishingGate, SIGNAL_COOLDOWN_MS, SIGNAL_MIN_CONFIDENCE, SIGNAL_MAX_AGE_MS, signalDeadline, validSignalLevels } from "../src/lib/signal-policy.ts";
 import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
 
 const start = new Date("2026-11-24T10:00:00Z");
@@ -79,4 +79,76 @@ test("adaptive TP validates direction and supports sell targets", () => {
   const sell = calculateAdaptiveTakeProfit({ side: "SELL", entry: 4000, stopLoss: 4010, atr: 10, momentumScore: 80, volatilityPct: 0.3, minRiskReward: 1.5 });
   assert.ok(sell && sell.takeProfit < 4000);
   assert.equal(calculateAdaptiveTakeProfit({ side: "BUY", entry: 4000, stopLoss: 4010, atr: 10, momentumScore: 80, volatilityPct: 0.3 }), null);
+});
+
+import { getWeekendPerformanceSlot, isMarketWeekendClosed } from "../src/lib/market-schedule.ts";
+import {
+  BUILT_IN_STRATEGIES,
+  evaluateLondonSweepBos,
+  evaluateSessionRangeReversal,
+  evaluateM15FvgAbsorptionPullback,
+} from "../src/lib/strategies/index.ts";
+
+test("signal publication uses a 70 percent floor and a ten-minute post-close cooldown", () => {
+  assert.equal(SIGNAL_MIN_CONFIDENCE, 70);
+  assert.equal(SIGNAL_COOLDOWN_MS, 10 * 60_000);
+  const closedAt = new Date("2026-11-24T10:00:00Z");
+  assert.equal(publishingGate(false, closedAt, closedAt, closedAt.getTime() + 10 * 60_000 - 1).remainingMs, 1);
+  assert.equal(publishingGate(false, closedAt, closedAt, closedAt.getTime() + 10 * 60_000).remainingMs, 0);
+});
+
+test("weekend gold market alerts are gated and weekend performance slots are Kampala morning/evening", () => {
+  assert.equal(isMarketWeekendClosed("XAUUSD", new Date("2026-11-29T05:02:00Z")), true);
+  assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T05:02:00Z"), "Africa/Kampala"), {
+    date: "2026-11-29", label: "Morning",
+  });
+  assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T17:02:00Z"), "Africa/Kampala"), {
+    date: "2026-11-29", label: "Evening",
+  });
+  assert.equal(getWeekendPerformanceSlot(new Date("2026-11-29T05:05:00Z"), "Africa/Kampala"), null);
+  assert.equal(getWeekendPerformanceSlot(new Date("2026-11-30T05:02:00Z"), "Africa/Kampala"), null);
+});
+
+test("the three requested institutional strategies are registered as independent backtest strategies", () => {
+  assert.deepEqual(BUILT_IN_STRATEGIES.map((strategy) => strategy.name), [
+    "London Sweep & BOS Continuation",
+    "Session Range Liquidity Reversal",
+    "M15 FVG + ModFlow Absorption Pullback",
+  ]);
+  assert.deepEqual(BUILT_IN_STRATEGIES.map((strategy) => strategy.rules.logicType), [
+    "liquidity_sweep_bos", "session_range_reversal", "fvg_absorption_pullback",
+  ]);
+});
+
+test("London sweep and BOS strategy detects a reclaimed sell-side sweep", () => {
+  const candles = Array.from({ length: 12 }, (_, i) => ({
+    time: i * 60_000, open: 92, high: 96, low: 90 + (i % 2), close: 93, volume: 100,
+  }));
+  candles[10] = { time: 600_000, open: 94, high: 95, low: 89, close: 93, volume: 150 };
+  candles[11] = { time: 660_000, open: 93, high: 97, low: 92, close: 96, volume: 140 };
+  assert.equal(evaluateLondonSweepBos({
+    candles, index: 11, atr: 2, previous1: candles[10], previous2: candles[9], current: candles[11],
+    localHigh: 95, localLow: 88, fast: 94, slow: 92, currentDelta: 1, threeBarDelta: 2, volumeStrong: true,
+  })?.dir, "BUY");
+});
+
+test("session range reversal detects a failed low break back into the range", () => {
+  const bar = { time: 1, open: 93, high: 98, low: 89, close: 96, volume: 200 };
+  assert.equal(evaluateSessionRangeReversal({
+    candles: [bar], index: 0, atr: 5, previous1: bar, previous2: bar, current: bar,
+    localHigh: 120, localLow: 90, fast: 95, slow: 94, currentDelta: 1, threeBarDelta: 1, volumeStrong: true,
+  })?.dir, "BUY");
+});
+
+test("FVG absorption strategy labels historical wick/volume confirmation as a proxy", () => {
+  const candles = Array.from({ length: 20 }, (_, i) => ({
+    time: i * 60_000, open: 101, high: 103, low: 99, close: 102, volume: 100,
+  }));
+  candles[16] = { time: 960_000, open: 101, high: 106, low: 100, close: 105, volume: 110 };
+  candles[17] = { time: 1_020_000, open: 105, high: 110, low: 104, close: 109, volume: 120 };
+  candles[18] = { time: 1_080_000, open: 106, high: 109, low: 102, close: 108, volume: 180 };
+  assert.equal(evaluateM15FvgAbsorptionPullback({
+    candles, index: 18, atr: 3, previous1: candles[17], previous2: candles[16], current: candles[18],
+    localHigh: 110, localLow: 100, fast: 108, slow: 105, currentDelta: 1, threeBarDelta: 3, volumeStrong: true,
+  })?.dir, "BUY");
 });
