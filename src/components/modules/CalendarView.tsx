@@ -70,12 +70,12 @@ function PredictionModelCard({ item, timezone }: { item: Prediction; timezone: s
         <span className="text-[10px] font-semibold tracking-[0.18em] text-accent">{modelLabel(item.title)}</span>
         <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">Rule-based lean</span>
       </div>
-      <DirectionBadge direction={item.direction} className="px-3" />
+      <span className={cn("shrink-0 rounded-full border px-3 py-2 text-[12px] font-semibold", item.direction === "SELL" ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{item.direction === "SELL" ? "↘ Gold SELL" : "↗ Gold BUY"}</span>
     </div>
     <p className="mt-4 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
     <div className="my-4 border-t border-ink/[0.08]" />
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUT</span>
+      <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUTS</span>
       <span className="text-[10px] text-ink-tertiary">{item.currency} · {item.impact} impact</span>
     </div>
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
