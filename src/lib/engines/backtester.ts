@@ -291,10 +291,12 @@ export function runHistoricalBacktest(input: BacktestInput): BacktestOutput {
       // 3-bar Fair Value Gap with mitigation bounce & volume confirmation
       const bullFvg = candles[i - 1].low > candles[i - 3].high && c.low <= candles[i - 1].low && c.close > c.open && fast > slow;
       const bearFvg = candles[i - 1].high < candles[i - 3].low && c.high >= candles[i - 1].high && c.close < c.open && fast < slow;
-      const bullAbsorb = fast > slow && c.close > c.open && Math.min(c.open, c.close) - c.low > Math.abs(c.close - c.open) * 1.1 && volStrong;
-      const bearAbsorb = fast < slow && c.close < c.open && c.high - Math.max(c.open, c.close) > Math.abs(c.close - c.open) * 1.1 && volStrong;
-      if (bullFvg || bullAbsorb) signal = { dir: "BUY", reason: bullFvg ? "Bullish FVG mitigation bounce" : "Lower-wick bid absorption in uptrend" };
-      else if (bearFvg || bearAbsorb) signal = { dir: "SELL", reason: bearFvg ? "Bearish FVG rejection fill" : "Upper-wick offer absorption in downtrend" };
+      // Historical OHLCV cannot prove passive limit-order absorption. Use wick + relative-volume
+      // behavior only as a clearly-labeled proxy, and require it alongside the FVG mitigation.
+      const bullAbsorbProxy = fast > slow && c.close > c.open && Math.min(c.open, c.close) - c.low > Math.abs(c.close - c.open) * 1.1 && volStrong;
+      const bearAbsorbProxy = fast < slow && c.close < c.open && c.high - Math.max(c.open, c.close) > Math.abs(c.close - c.open) * 1.1 && volStrong;
+      if (bullFvg && bullAbsorbProxy) signal = { dir: "BUY", reason: "Bullish FVG mitigation + OHLCV absorption proxy" };
+      else if (bearFvg && bearAbsorbProxy) signal = { dir: "SELL", reason: "Bearish FVG mitigation + OHLCV absorption proxy" };
     } else {
       // Custom multi-timeframe structure continuation (EMA cross/pullback + delta filter)
       const prevF = emaF[i - 1];
