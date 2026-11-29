@@ -79,7 +79,7 @@ export function getWeekendPerformanceSlot(
       hourCycle: "h23",
     }).formatToParts(date).map(({ type, value }) => [type, value]));
     if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
-    if (Number(parts.minute) >= 5) return null;
+    if (Number(parts.minute) >= 10) return null;
     const hour = Number(parts.hour);
     if (hour !== 8 && hour !== 20) return null;
     return {
