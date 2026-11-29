@@ -7,7 +7,7 @@ import { getActiveUser } from "@/lib/auth";
 import { runMultiEngineAnalysis } from "@/lib/engines/ai-analyst";
 import { INSTRUMENTS } from "@/lib/market-data";
 import { isExampleSignal, readSignalGate, signalResponse, withSignalWorkspace } from "@/lib/signal-cooldown";
-import { isOpenSignal, isTargetHit, SIGNAL_COOLDOWN_MS, validSignalLevels } from "@/lib/signal-policy";
+import { isOpenSignal, isTargetHit, meetsSignalConfidenceFloor, SIGNAL_COOLDOWN_MS, validSignalLevels } from "@/lib/signal-policy";
 import { fetchSignalQuotes } from "@/lib/signal-quotes";
 import { getMarketScheduleStatus, isMarketWeekendClosed } from "@/lib/market-schedule";
 
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
         dataSource: "User-published", dataStatus: "MANUAL", status: input.initialStatus,
       };
     }
-    if (candidate.confidence < 70) return NextResponse.json({ error: "Signal confidence is below the mandatory 70% publication threshold. No signal was published.", confidence: candidate.confidence, requiredConfidence: 70 }, { status: 422 });
+    if (!meetsSignalConfidenceFloor(candidate.confidence)) return NextResponse.json({ error: "Signal confidence must be at least 70%. No signal was published.", confidence: candidate.confidence, requiredConfidence: 70 }, { status: 422 });
     if (!validSignalLevels(candidate.direction === "BUY" ? "BUY" : "SELL", candidate.entryPrice, candidate.stopLoss, candidate.takeProfit) || !Number.isFinite(candidate.riskReward)) {
       return NextResponse.json({ error: "Stop loss and take profit must be on opposite sides of the entry." }, { status: input.mode === "ai" ? 422 : 400 });
     }
