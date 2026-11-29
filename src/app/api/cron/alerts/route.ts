@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import webpush from "web-push";
-import { and, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, notInArray, or } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { alerts, pushDeliveries, pushSubscriptions, signals, users } from "@/db/schema";
 import {
@@ -195,6 +195,7 @@ export async function GET(req: NextRequest) {
             eq(alerts.userId, user.id),
             isNull(alerts.pushSentAt),
             gte(alerts.createdAt, new Date(now - 10 * 60_000)),
+            ...(weekendClosed ? [notInArray(alerts.category, ["WEEKLY_PERFORMANCE"])] : []),
           )),
         ]);
         const categoryEnabled: Record<string, boolean> = {
