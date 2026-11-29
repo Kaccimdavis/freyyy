@@ -215,12 +215,12 @@ export async function GET(req: NextRequest) {
         ]);
         const categoryEnabled: Record<string, boolean> = {
           SIGNAL: prefs.newSignals ?? true,
-          ENTRY_ZONE: prefs.entryZone ?? true,
-          LIQUIDITY_SWEEP: prefs.liquiditySweeps ?? true,
-          STRUCTURE: prefs.bosChoch ?? true,
-          ECONOMIC: prefs.economicEvents ?? true,
+          ENTRY_ZONE: !weekendClosed && (prefs.entryZone ?? true),
+          LIQUIDITY_SWEEP: !weekendClosed && (prefs.liquiditySweeps ?? true),
+          STRUCTURE: !weekendClosed && (prefs.bosChoch ?? true),
+          ECONOMIC: !weekendClosed && (prefs.economicEvents ?? true),
           SL_TP: prefs.slTpHits ?? true,
-          VOLATILITY: prefs.volatility ?? true,
+          VOLATILITY: !weekendClosed && (prefs.volatility ?? true),
           INVALIDATION: prefs.invalidations ?? true,
           SYSTEM: prefs.systemErrors ?? true,
           FEED: !weekendClosed && (prefs.systemErrors ?? true),
