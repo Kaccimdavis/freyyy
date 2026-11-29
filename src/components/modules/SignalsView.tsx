@@ -235,9 +235,9 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     <PageHero title="Freyr" actions={<button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>} />
     <section className="space-y-2.5" aria-label="Trading performance">
       <div className="grid grid-cols-3 gap-2">
-        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={performance?.winRate != null ? `${performance.winRate}%` : "—"} tone="accent" />
-        <SummaryStat label="Performance" value={performance ? compactPips(performance.netPips) : "—"} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} />
-        <SummaryStat label="Trades to date" value={performance?.trades ?? "—"} />
+        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={performance?.winRate != null ? `${performance.winRate}%` : performanceError ? "—" : <span aria-label="Loading win rate" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone="accent" />
+        <SummaryStat label="Performance" value={performance ? compactPips(performance.netPips) : performanceError ? "—" : <span aria-label="Loading performance" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} />
+        <SummaryStat label="Trades to date" value={performance?.trades ?? (performanceError ? "—" : <span aria-label="Loading trade count" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />)} />
       </div>
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
@@ -245,7 +245,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
     {row && <CurrentSignal signal={row} now={now} timezone={timezone} onOpen={() => { setAuditError(""); setSelectedId(row.id); }} />}
     {!row && !loadError && <section className="freyr-signal-empty" aria-label={tab === "active" ? "Signal availability" : "Signal archive"}>
-      {!data ? <p role="status">Checking signals…</p> : tab === "closed" ? <p>No closed signals yet.</p> : <>
+      {!data ? <div role="status" aria-label="Loading signals" className="w-full space-y-3"><div className="h-4 w-36 animate-pulse rounded bg-ink/[0.08]" /><div className="grid grid-cols-3 gap-2"><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /></div><div className="h-9 w-40 animate-pulse rounded-xl bg-ink/[0.07]" /></div> : tab === "closed" ? <p>No closed signals yet.</p> : <>
         <p><strong className="font-semibold text-ink">No active signal.</strong>{remaining > 0 && <> Next evaluation in <span className="font-medium tabular-nums text-ink">{countdown(remaining)}</span>.</>}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" size="sm" disabled={unavailable || publishing} onClick={() => void publish({ mode: "ai", symbol: "XAUUSD" })}>{publishing ? "Checking setup…" : "Evaluate gold setup"}</Button>
