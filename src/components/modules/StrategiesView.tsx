@@ -92,7 +92,7 @@ export function StrategiesView({
     logicType: "liquidity_sweep_bos" as StrategyRuleSet["logicType"],
     indicators: ["Market Structure (BOS/CHoCH)", "ModFlow Volume Delta", "Liquidity Sweep"],
     confirmationsRequired: 3,
-    minConfidence: 68,
+    minConfidence: 70,
     minRiskReward: 2.2,
     slAtrMultiple: 1.4,
     tpRiskMultiple: 2.3,
