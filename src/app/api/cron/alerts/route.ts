@@ -34,7 +34,6 @@ function getWeekendPerformanceSlot(at: Date): "morning" | "evening" | null {
     timeZone: "Africa/Kampala", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(at).map(({ type, value }) => [type, value]));
   if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
-  if (parts.minute !== "00") return null;
   if (parts.hour === "08") return "morning";
   if (parts.hour === "20") return "evening";
   return null;
