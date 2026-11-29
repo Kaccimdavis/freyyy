@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { alerts } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
-import { fetchHyperliquidMids, type Timeframe } from "@/lib/market-data";
+import type { Timeframe } from "@/lib/market-data";
 import type { AppearanceMode } from "@/db/schema";
 import { FreyrShell } from "@/components/FreyrShell";
 
@@ -21,14 +21,12 @@ export default async function HomePage() {
   let useDeviceAppearance = true;
 
   try {
-    const [{ user, isAuthenticated }, midsRes] = await Promise.all([getActiveUser(), fetchHyperliquidMids()]);
+    const { user, isAuthenticated } = await getActiveUser();
     timezone = user.timezone || "UTC";
     defaultSymbol = user.defaultSymbol || "XAUUSD";
     defaultTimeframe = (user.defaultTimeframe as Timeframe) || "15m";
     hollowCandles = user.chartPrefs?.candleStyle === "hollow";
     userName = user.name || "Freyr Principal Desk";
-    goldPrice = midsRes.mids.XAUUSD ?? null;
-    goldStatus = midsRes.status;
     useDeviceAppearance = !isAuthenticated;
     if (isAuthenticated && (user.appearance === "light" || user.appearance === "system")) appearance = user.appearance;
 
