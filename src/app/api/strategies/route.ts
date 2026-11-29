@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { journalEntries, signals, strategies, users } from "@/db/schema";
@@ -20,7 +20,7 @@ const CreateStrategySchema = z.object({
   directionBias: z.enum(["BOTH", "BUY_ONLY", "SELL_ONLY"]).default("BOTH"),
   indicators: z.array(z.string().min(1)).min(1).max(10),
   confirmationsRequired: z.number().int().min(2).max(6).default(3),
-  minConfidence: z.number().int().min(50).max(92).default(65),
+  minConfidence: z.number().int().min(70).max(100).default(70),
   minRiskReward: z.number().min(1.2).max(8).default(2.0),
   sessionFilters: z.array(z.enum(["Asian", "London", "New York"])).min(1),
   isActive: z.boolean().default(false), // safest default: test strategy before signal publishing
@@ -56,6 +56,13 @@ export async function GET() {
       await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
       const existing = await tx.select({ name: strategies.name }).from(strategies).where(eq(strategies.userId, user.id));
       const existingNames = new Set(existing.map((row) => row.name));
+      // The workspace-wide publication floor is 70%; align legacy built-in cards with that floor.
+      for (const item of BUILT_IN_STRATEGIES) {
+        if (existingNames.has(item.name)) {
+          await tx.update(strategies).set({ minConfidence: 70 })
+            .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), lt(strategies.minConfidence, 70)));
+        }
+      }
       const missing = BUILT_IN_STRATEGIES.filter((item) => !existingNames.has(item.name));
       if (missing.length) {
         await tx.insert(strategies).values(missing.map((item) => ({
