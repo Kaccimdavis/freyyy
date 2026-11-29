@@ -34,6 +34,10 @@ export function publishingGate(open: boolean, lastPublishedAt: Date | null, last
   return { hasOpen: open, remainingMs, nextAvailableAt: remainingMs > 0 ? new Date(lastActivity + SIGNAL_COOLDOWN_MS).toISOString() : null };
 }
 
+export function meetsMinimumRiskReward(actual: number, minimum: number) {
+  return Number.isFinite(actual) && Number.isFinite(minimum) && actual >= minimum;
+}
+
 export function validSignalLevels(side: "BUY" | "SELL", entry: number, stop: number, target: number) {
   if (![entry, stop, target].every((n) => Number.isFinite(n) && n > 0)) return false;
   return side === "BUY" ? stop < entry && entry < target : stop > entry && entry > target;
