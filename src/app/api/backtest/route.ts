@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { backtestRuns, strategies, users, type StrategyRuleSet } from "@/db/schema";
@@ -29,7 +29,7 @@ export async function GET() {
           await tx.update(strategies).set({ minConfidence: 70 })
             .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), lt(strategies.minConfidence, 70)));
           await tx.update(strategies).set({ minRiskReward: 1.8 })
-            .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), eq(strategies.minRiskReward, 2.0)));
+            .where(and(eq(strategies.userId, user.id), eq(strategies.name, item.name), ne(strategies.minRiskReward, 1.8)));
         }
       }
       const missing = BUILT_IN_STRATEGIES.filter((item) => !existingNames.has(item.name));
