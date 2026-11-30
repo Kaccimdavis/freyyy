@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, pool } from "@/db";
-import { alerts, automationLogs, riskConfigs, signals, systemState, users } from "@/db/schema";
+import { alerts, riskConfigs, signalEvents, signals, systemState, users } from "@/db/schema";
 import { runMultiEngineAnalysis } from "@/lib/engines/ai-analyst";
 import { SIGNAL_MIN_CONFIDENCE, meetsMinimumRiskReward, validSignalLevels } from "@/lib/signal-policy";
 import { readSignalGate, signalResponse, withSignalWorkspace } from "@/lib/signal-cooldown";
@@ -114,7 +114,7 @@ export async function GET(req: NextRequest) {
             fingerprint: `XAUUSD:${direction}:15m:${Math.round(analysis.entryPrice)}`,
             publishedAt: publishAt,
           }).returning();
-          await tx.insert((await import("@/db/schema")).signalEvents).values({
+          await tx.insert(signalEvents).values({
             signalId: created.id,
             eventType: "PUBLISHED",
             newStatus: "PENDING",
@@ -138,14 +138,6 @@ export async function GET(req: NextRequest) {
         rejected.USER_SCAN_ERROR = (rejected.USER_SCAN_ERROR ?? 0) + 1;
       }
     }
-
-    await db.insert(automationLogs).values({
-      userId: owners[0]?.id ?? 1,
-      action: "AUTONOMOUS_SIGNAL_SCAN",
-      status: published ? "PUBLISHED" : "MONITORED",
-      symbol: "XAUUSD",
-      detail: JSON.stringify({ scanned, published, rejected, at: now.toISOString() }),
-    }).catch(() => undefined);
 
     return NextResponse.json({ ok: true, scanned, published, rejected, session: getActiveSessions(now.getTime()).currentLabel });
   } finally {
