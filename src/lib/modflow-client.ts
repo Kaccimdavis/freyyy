@@ -81,6 +81,10 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
         !["buy", "sell"].includes(String(event.direction)) ||
         typeof event.composite_score !== "number" ||
         typeof event.action !== "string" ||
+        typeof event.entry_price !== "number" ||
+        typeof event.suggested_sl !== "number" ||
+        typeof event.suggested_tp !== "number" ||
+        typeof event.risk_reward !== "number" ||
         !Array.isArray(event.signals)) {
       throw new Error("ModFlow returned a malformed signal event");
     }
