@@ -1,10 +1,10 @@
 "use client";
 
-import { Panel } from "@/components/ui/primitives";
+import { Panel, type NavTab } from "@/components/ui/primitives";
 
 export function StrategiesView(_props: {
   onBacktestStrategy: (strategyId: number, symbol: string) => void;
-  onNavigate?: (tab: "backtest") => void;
+  onNavigate?: (tab: NavTab) => void;
 }) {
   return (
     <div className="space-y-4">
