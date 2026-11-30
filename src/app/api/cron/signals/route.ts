@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
 
         const [risk] = await db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1);
         const minRiskReward = Math.max(1.2, risk?.minRiskReward ?? 1.8);
-        const threshold = Math.max(SIGNAL_MIN_CONFIDENCE, Math.min(100, SIGNAL_MIN_CONFIDENCE));
+        const threshold = SIGNAL_MIN_CONFIDENCE;
         const gate = await withSignalWorkspace(user.id, ({ tx, now: lockedNow }) => readSignalGate(tx, user.id, lockedNow));
         if (gate.hasOpen) { rejected.OPEN_SIGNAL = (rejected.OPEN_SIGNAL ?? 0) + 1; continue; }
         if (gate.remainingMs > 0) { rejected.COOLDOWN = (rejected.COOLDOWN ?? 0) + 1; continue; }
@@ -74,7 +74,10 @@ export async function GET(req: NextRequest) {
         });
         scanned++;
 
-        if (analysis.dataStatus !== "LIVE" && analysis.dataStatus !== "DELAYED") {
+        const verifiedEngineData = analysis.engineBreakdown.slice(0, 4).every((engine) =>
+          engine.dataStatus === "LIVE" || engine.dataStatus === "DELAYED"
+        );
+        if (!verifiedEngineData || (analysis.dataStatus !== "LIVE" && analysis.dataStatus !== "DELAYED")) {
           rejected.UNVERIFIED_MARKET_DATA = (rejected.UNVERIFIED_MARKET_DATA ?? 0) + 1;
           continue;
         }
