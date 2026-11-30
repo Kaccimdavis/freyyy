@@ -7,7 +7,8 @@ import { getActiveUser } from "@/lib/auth";
 import { chartVisionConfigured, readChartLabels } from "@/lib/chart-vision";
 import { runModFlowAnalysis } from "@/lib/engines/modflow";
 import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
-import { fetchCandles, fetchOrderBook, INSTRUMENTS, type OrderBookSnapshot } from "@/lib/market-data";
+import { INSTRUMENTS, type Candle, type OrderBookSnapshot } from "@/lib/market-data";
+import { fetchModFlowAnalysisMarketData } from "@/lib/modflow-client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -76,39 +77,63 @@ export async function POST(req: NextRequest) {
       }
     }
     const now = Date.now();
-    const end = capturedAt ? Date.parse(capturedAt) : now;
+    if (capturedAt) return NextResponse.json({ error: "Historical screenshot analysis is not available from the live ModFlow feed. Upload a current chart." }, { status: 422 });
+    const end = now;
     if (!Number.isFinite(end) || end > now || end < now - 5 * 365 * 86_400_000) return NextResponse.json({ error: "Choose a chart time in the past." }, { status: 400 });
     const frame = FRAME[input.timeframe];
     const start = Math.floor(end / frame) * frame - 122 * frame;
-    const [series, book] = await Promise.all([
-      fetchCandles(market.symbol, input.timeframe, start, end),
-      !capturedAt && market.supportsOrderBook ? fetchOrderBook(market.symbol) : Promise.resolve(null),
-    ]);
-    const bars = series.candles.filter((candle) => candle.time >= start && candle.time + frame <= end).slice(-100);
+    const live = await fetchModFlowAnalysisMarketData();
+    const minuteBars = live.candles;
+    const grouped = new Map<number, Candle & { buyVolume: number; sellVolume: number; count: number }>();
+    for (const candle of minuteBars) {
+      const bucket = Math.floor(candle.timestamp_ms / frame) * frame;
+      if (bucket + frame > end || bucket < start) continue;
+      const existing = grouped.get(bucket);
+      if (existing) {
+        existing.high = Math.max(existing.high, candle.high);
+        existing.low = Math.min(existing.low, candle.low);
+        existing.close = candle.close;
+        existing.volume += candle.volume;
+        existing.buyVolume += candle.buy_volume;
+        existing.sellVolume += candle.sell_volume;
+        existing.count += 1;
+      } else {
+        grouped.set(bucket, { time: bucket, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume, buyVolume: candle.buy_volume, sellVolume: candle.sell_volume, count: 1 });
+      }
+    }
+    const expectedBars = frame / 60_000;
+    const bars = [...grouped.values()].filter((bar) => bar.count >= expectedBars).sort((a, b) => a.time - b.time).slice(-100);
     const last = bars.at(-1);
-    if (!last || bars.length < 15 || end - (last.time + frame) > (market.provider === "hyperliquid" ? 2 * frame : Math.max(2 * frame, 72 * 3600_000))) {
+    if (!last || bars.length < 15 || end - (last.time + frame) > 2 * frame) {
       return NextResponse.json({ error: "Not enough verified candles near that chart time. Try a more recent date or a longer timeframe." }, { status: 422 });
     }
-    const emptyBook: OrderBookSnapshot = { symbol: market.symbol, providerSymbol: market.providerSymbol, source: "Not available for this chart window", status: "UNAVAILABLE", timestamp: end,
-      fetchedAt: series.fetchedAt, bestBid: 0, bestAsk: 0, midPrice: 0, spread: 0, spreadBps: 0, bids: [], asks: [], totalBidVolume: 0, totalAskVolume: 0,
-    };
-    const depth = book?.status === "LIVE" && Math.abs(now - book.timestamp) < 60_000 ? book : emptyBook;
-    const flow = runModFlowAnalysis({ symbol: market.symbol, timeframe: input.timeframe, candles: bars, candleStatus: series.status, candleSource: series.source, orderBook: depth });
+    const rawBook = live.orderbook;
+    const bids = rawBook?.bids ?? [];
+    const asks = rawBook?.asks ?? [];
+    const bidLevels = bids.map((level, index) => ({ price: level.price, size: level.quantity, orders: 1, cumulative: bids.slice(0, index + 1).reduce((sum, item) => sum + item.quantity, 0), notional: level.price * level.quantity }));
+    const askLevels = asks.map((level, index) => ({ price: level.price, size: level.quantity, orders: 1, cumulative: asks.slice(0, index + 1).reduce((sum, item) => sum + item.quantity, 0), notional: level.price * level.quantity }));
+    const bestBid = bidLevels[0]?.price ?? 0;
+    const bestAsk = askLevels[0]?.price ?? 0;
+    const totalBidVolume = bidLevels.reduce((sum, level) => sum + level.size, 0);
+    const totalAskVolume = askLevels.reduce((sum, level) => sum + level.size, 0);
+    const midPrice = bestBid > 0 && bestAsk > 0 ? (bestBid + bestAsk) / 2 : 0;
+    const depth: OrderBookSnapshot = rawBook && midPrice > 0 ? { symbol: market.symbol, providerSymbol: live.provider_symbol, source: live.source, status: "LIVE", timestamp: rawBook.timestamp_ms, fetchedAt: new Date().toISOString(), bestBid, bestAsk, midPrice, spread: bestAsk - bestBid, spreadBps: midPrice > 0 ? ((bestAsk - bestBid) / midPrice) * 10_000 : 0, bids: bidLevels, asks: askLevels, totalBidVolume, totalAskVolume } : { symbol: market.symbol, providerSymbol: live.provider_symbol, source: "Live order book unavailable", status: "UNAVAILABLE", timestamp: end, fetchedAt: new Date().toISOString(), bestBid: 0, bestAsk: 0, midPrice: 0, spread: 0, spreadBps: 0, bids: [], asks: [], totalBidVolume: 0, totalAskVolume: 0 };
+    const flow = runModFlowAnalysis({ symbol: market.symbol, timeframe: input.timeframe, candles: bars, candleStatus: "LIVE", candleSource: live.source, orderBook: depth });
     const structure = analyzeLiquidityAndStructure({ symbol: market.symbol, timeframe: input.timeframe, candles: bars });
     const hasVolume = bars.some((bar) => Number.isFinite(bar.volume) && bar.volume > 0);
-    const snapshot: ChartAnalysisSnapshot = { timeframe: input.timeframe, source: series.source, asOf: new Date(end).toISOString(), candles: bars,
+    const snapshot: ChartAnalysisSnapshot = { timeframe: input.timeframe, source: live.source, asOf: new Date(end).toISOString(), candles: bars,
       bias: hasVolume || depth.status === "LIVE" ? flow.summary.bias : "UNAVAILABLE", structure: structure.trend,
       estimatedDelta: hasVolume ? flow.summary.sessionDelta : null, poc: hasVolume ? flow.volumeProfile.poc : null, vah: hasVolume ? flow.volumeProfile.vah : null, val: hasVolume ? flow.volumeProfile.val : null,
       bidDepthPct: depth.status === "LIVE" ? flow.summary.bidPressurePct : null, askDepthPct: depth.status === "LIVE" ? flow.summary.askPressurePct : null, labelReading,
     };
-    const explanation = `ModFlow and market structure evaluated ${bars.length} completed ${input.timeframe} candles from ${series.source}. Delta and volume profile are estimates from candle data; prices and volume were not read from the image. ${capturedAt ? "Historical order-book depth is not available." : "Depth is shown only when a current snapshot is available."}`;
+    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). Delta and CVD use exchange aggressor-side volume where supplied by the live feed; OpenAI Vision was used only to read chart labels. ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
     let saved = null;
     if (isAuthenticated) {
       [saved] = await db.insert(aiAnalyses).values({ userId: user.id, symbol: market.symbol, timeframes: [input.timeframe], currentPrice: last.close,
         direction: snapshot.bias === "UNAVAILABLE" ? "NEUTRAL" : snapshot.bias, setupState: "REVIEW", setupExplanation: explanation,
         engineBreakdown: [], supportingEvidence: [structure.structureBias], keyLevels: [], liquidityTargets: [], entryConditions: "This is an order-flow review, not a signal.",
         entryPrice: 0, stopLoss: 0, takeProfit: 0, riskReward: 0, confidenceScore: 0, confidenceThreshold: 0,
-        invalidationConditions: [], scenarios: [], dataSource: snapshot.source, dataStatus: capturedAt ? "HISTORICAL" : series.status, chartScreenshot: clean, chartSnapshot: snapshot,
+        invalidationConditions: [], scenarios: [], dataSource: snapshot.source, dataStatus: "LIVE", chartScreenshot: clean, chartSnapshot: snapshot,
       }).returning({ id: aiAnalyses.id });
     }
     return NextResponse.json({ snapshot, market: market.symbol, explanation, saved }, { status: saved ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
