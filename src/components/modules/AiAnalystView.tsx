@@ -74,11 +74,10 @@ export function AiAnalystView({
     <div className="space-y-4">
       {navigation}
       <PageHero
-        eyebrow="MODFLOW ENGINE"
         title="Analysis archive"
         description="Historical Freyr analysis records are read-only. All new market analysis and trading decisions are handled by ModFlow."
         icon={<History className="h-5 w-5" />}
-        action={<Button size="sm" variant="secondary" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>}
+        actions={<Button size="sm" variant="secondary" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>}
       />
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       {selected ? (
