@@ -13,7 +13,7 @@ interface Signal {
   id: number; symbol: string; direction: "BUY" | "SELL"; entryPrice: number; stopLoss: number; takeProfit: number;
   riskReward: number; confidence: number; timeframe: string; strategyName: string; marketConditions: string; confirmations: string[];
   invalidationRule: string; status: SignalStatus; dataStatus: string; publishedAt: string; closedAt: string | null;
-  currentPrice: number | null; quoteObservedAt?: string | null; example: boolean; managedBy?: "MODFLOW" | "LEGACY_FREYR"; events: AuditEvent[];
+  currentPrice: number | null; quoteObservedAt?: string | null; example: boolean; managedBy?: "MODFLOW" | "LEGACY_FREYR" | "EXAMPLE"; events: AuditEvent[];
 }
 interface SignalData {
   signals: Signal[];
