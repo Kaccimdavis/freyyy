@@ -6,8 +6,10 @@ export interface ModFlowSignalEvent {
   direction: "buy" | "sell";
   composite_score: number;
   action: string;
+  entry_price: number;
   suggested_sl: number;
   suggested_tp: number;
+  risk_reward: number;
   notes: string;
   signals: Array<{
     timestamp_ms: number;
