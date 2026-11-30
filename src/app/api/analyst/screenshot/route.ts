@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
         const known = displayed ? INSTRUMENTS.find((item) => item.symbol === displayed || item.providerSymbol.toUpperCase() === displayed) : undefined;
         if (known && known.symbol !== market.symbol) return NextResponse.json({ error: `The image appears to show ${known.symbol}. Confirm the market before reviewing.` }, { status: 422 });
         if (labels.timeframe && labels.timeframe !== input.timeframe) return NextResponse.json({ error: `The image appears to show ${labels.timeframe} candles. Confirm the timeframe before reviewing.` }, { status: 422 });
-        capturedAt ??= labels.capturedAt ?? undefined;
+        // Vision may read a chart timestamp, but screenshot review always uses the current hosted ModFlow feed.
         if (known || labels.timeframe || labels.capturedAt) labelReading = "IMAGE_ASSISTED";
       } catch {
         return NextResponse.json({ error: "Chart labels couldn’t be read. Turn off label reading and enter the chart details manually." }, { status: 503 });
