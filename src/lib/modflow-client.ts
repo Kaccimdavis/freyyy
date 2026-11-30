@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 export interface ModFlowSignalEvent {
+  event_id?: string;
   timestamp_ms: number;
   symbol: string;
   direction: "buy" | "sell";
@@ -41,6 +42,7 @@ export interface ModFlowSignalSnapshot {
   observed_at: number;
   data_age_ms: number;
   signals: ModFlowSignalEvent[];
+  pending_events: ModFlowSignalEvent[];
   active_trade: Record<string, unknown> | null;
   generated_at: number;
 }
@@ -101,12 +103,12 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
   if (!payload || typeof payload !== "object") throw new Error("ModFlow returned an invalid response");
   const data = payload as Record<string, unknown>;
   if (data.ok !== true || data.engine !== "modflow" || data.symbol !== "XAUUSD" ||
-      !Array.isArray(data.signals) || typeof data.observed_at !== "number" ||
+      !Array.isArray(data.signals) || !Array.isArray(data.pending_events) || typeof data.observed_at !== "number" ||
       typeof data.data_age_ms !== "number" || data.data_age_ms > 180_000) {
     throw new Error("ModFlow response failed identity or market-data freshness validation");
   }
 
-  for (const item of data.signals) {
+  for (const item of [...data.signals, ...data.pending_events]) {
     if (!item || typeof item !== "object") throw new Error("ModFlow returned a malformed signal");
     const event = item as Record<string, unknown>;
     if (typeof event.timestamp_ms !== "number" ||
