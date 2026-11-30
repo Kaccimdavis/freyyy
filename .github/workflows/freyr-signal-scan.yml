@@ -1,0 +1,58 @@
+name: Freyr Autonomous Signal Scan
+
+on:
+  schedule:
+    # Covers London and New York sessions year-round; the endpoint enforces the actual session windows.
+    - cron: "*/5 6-22 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freyr-autonomous-signal-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate scheduler secret
+        shell: bash
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "::error::Add CRON_SECRET to GitHub repository Actions secrets. Use the same value configured in Vercel."
+            exit 1
+          fi
+
+      - name: Scan signals and process alerts
+        shell: bash
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FREYR_URL: https://freyyy.vercel.app
+        run: |
+          set -euo pipefail
+
+          call_endpoint() {
+            local path="$1"
+            local response
+            local status
+            response="$(curl --silent --show-error --max-time 75 --retry 2 --retry-all-errors --retry-delay 5 \
+              --output /tmp/freyr-response.txt --write-out "%{http_code}" \
+              --header "Authorization: Bearer $CRON_SECRET" \
+              "$FREYR_URL$path")"
+            status="$response"
+            echo "$path returned HTTP $status"
+            cat /tmp/freyr-response.txt
+            echo
+            if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
+              echo "::error::Freyr endpoint $path failed with HTTP $status"
+              return 1
+            fi
+          }
+
+          call_endpoint "/api/cron/signals"
+          call_endpoint "/api/cron/alerts"

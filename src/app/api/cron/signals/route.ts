@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, riskConfigs, signalEvents, signals, systemState, users } from "@/db/schema";
 import { runMultiEngineAnalysis } from "@/lib/engines/ai-analyst";
@@ -47,10 +48,15 @@ export async function GET(req: NextRequest) {
     const owners = await db.select().from(users);
     let scanned = 0;
     let published = 0;
+    let pushDelivered = 0;
+    let pushFailed = 0;
     const rejected: Record<string, number> = {};
 
     for (const user of owners) {
       try {
+        const queuedDelivery = await deliverPendingSignalPushes(user.id);
+        pushDelivered += queuedDelivery.sent;
+        pushFailed += queuedDelivery.failed;
         const masterKey = `automation_master:${user.id}`;
         const [masterRow] = await db.select().from(systemState).where(eq(systemState.key, masterKey)).limit(1);
         const master = masterRow?.value as { masterEnabled?: boolean; emergencyStopped?: boolean } | undefined;
@@ -134,15 +140,19 @@ export async function GET(req: NextRequest) {
           });
           return created;
         });
-        if (result) published++;
-        else rejected.PUBLISH_GATE_CHANGED = (rejected.PUBLISH_GATE_CHANGED ?? 0) + 1;
+        if (result) {
+          published++;
+          const immediateDelivery = await deliverPendingSignalPushes(user.id);
+          pushDelivered += immediateDelivery.sent;
+          pushFailed += immediateDelivery.failed;
+        } else rejected.PUBLISH_GATE_CHANGED = (rejected.PUBLISH_GATE_CHANGED ?? 0) + 1;
       } catch (error) {
         console.error("Autonomous signal scan failed for user", user.id, error);
         rejected.USER_SCAN_ERROR = (rejected.USER_SCAN_ERROR ?? 0) + 1;
       }
     }
 
-    return NextResponse.json({ ok: true, scanned, published, rejected, session: getActiveSessions(now.getTime()).currentLabel });
+    return NextResponse.json({ ok: true, scanned, published, pushDelivered, pushFailed, rejected, session: getActiveSessions(now.getTime()).currentLabel });
   } finally {
     if (acquired) await lock.query("SELECT pg_advisory_unlock($1)", [741852964]).catch(() => undefined);
     lock.release();
