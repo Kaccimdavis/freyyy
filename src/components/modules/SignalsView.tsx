@@ -69,7 +69,7 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
       <div>
         <h2 className="text-[19px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">{name}</h2>
         <p className="mt-0.5 text-[13px] text-ink-secondary">{subtitle}</p>
-        {signal.managedBy === "LEGACY_FREYR" && <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-warn">Legacy Freyr · not monitored by ModFlow</p>}
+        {signal.managedBy === "LEGACY_FREYR" && <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-amber-400">Legacy Freyr · not monitored by ModFlow</p>}
       </div>
       <DirectionBadge direction={signal.direction} />
     </div>
@@ -79,7 +79,7 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
       <SignalStatusBadge status={signal.status} />
     </div>
     {active && signal.managedBy === "MODFLOW" && <div className="rounded-lg bg-inset px-3 py-2 text-[11px] text-ink-secondary">Trade monitoring and protective-level management are handled by ModFlow.</div>}
-    {active && signal.managedBy === "LEGACY_FREYR" && <div className="rounded-lg border border-warn/20 bg-warn/[0.06] px-3 py-2 text-[11px] text-ink-secondary">This legacy signal is no longer monitored or managed. Verify any related open position independently.</div>}
+    {active && signal.managedBy === "LEGACY_FREYR" && <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-ink-secondary">This legacy signal is no longer monitored or managed. Verify any related open position independently.</div>}
     <div className="freyr-inset px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary sm:px-3.5 sm:py-3">
       <p><strong className="font-semibold text-ink">Posted {formatTimeAgo(signal.publishedAt).toLowerCase()}.</strong> {heading}. {coaching}</p>
       <div className="mt-0.5 flex min-h-8 flex-wrap items-center justify-between gap-1.5 text-[11px]">
