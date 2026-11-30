@@ -139,3 +139,80 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
 
   return data as unknown as ModFlowSignalSnapshot;
 }
+
+
+export interface ModFlowAnalysisMarketData {
+  ok: true;
+  engine: "modflow";
+  symbol: "XAUUSD";
+  provider_symbol: "XAUUSDT";
+  source: string;
+  observed_at: number;
+  data_age_ms: number;
+  candles: Array<{ timestamp_ms: number; open: number; high: number; low: number; close: number; volume: number; buy_volume: number; sell_volume: number }>;
+  orderbook: { timestamp_ms: number; stale: boolean; bids: Array<{ price: number; quantity: number }>; asks: Array<{ price: number; quantity: number }> } | null;
+}
+
+export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisMarketData> {
+  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
+  if (secret.length < 32) throw new Error("FREYR_MODFLOW_SHARED_SECRET must contain at least 32 characters");
+
+  const path = "/v1/analysis/market-data";
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = randomUUID();
+  const canonical = `${timestamp}\n${nonce}\nGET\n${path}\n`;
+  const signature = createHmac("sha256", secret).update(canonical).digest("hex");
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "GET",
+    headers: {
+      "x-freyr-timestamp": timestamp,
+      "x-freyr-nonce": nonce,
+      "x-freyr-signature": signature,
+      accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) throw new Error(`ModFlow market-data request failed (${response.status})`);
+
+  const rawBody = await response.text();
+  const responseTimestamp = response.headers.get("x-modflow-timestamp");
+  const responseNonce = response.headers.get("x-modflow-nonce");
+  const responseHash = response.headers.get("x-modflow-content-sha256") ?? "";
+  const responseSignature = response.headers.get("x-modflow-signature") ?? "";
+  if (responseTimestamp !== timestamp || responseNonce !== nonce ||
+      !/^[a-f0-9]{64}$/.test(responseHash) || !/^[a-f0-9]{64}$/.test(responseSignature)) {
+    throw new Error("ModFlow market-data authentication headers are invalid");
+  }
+  const contentHash = createHash("sha256").update(rawBody, "utf8").digest("hex");
+  if (contentHash !== responseHash) throw new Error("ModFlow market-data content hash mismatch");
+  const responseCanonical = `${timestamp}\n${nonce}\nGET\n${path}\n${contentHash}\n`;
+  const expected = createHmac("sha256", secret).update(responseCanonical).digest();
+  const supplied = Buffer.from(responseSignature, "hex");
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    throw new Error("ModFlow market-data response signature verification failed");
+  }
+
+  const payload: unknown = JSON.parse(rawBody);
+  if (!payload || typeof payload !== "object") throw new Error("ModFlow returned invalid market data");
+  const data = payload as Record<string, unknown>;
+  if (data.ok !== true || data.engine !== "modflow" || data.symbol !== "XAUUSD" ||
+      data.provider_symbol !== "XAUUSDT" || typeof data.source !== "string" ||
+      typeof data.observed_at !== "number" || typeof data.data_age_ms !== "number" ||
+      data.data_age_ms < 0 || data.data_age_ms > 180_000 || !Array.isArray(data.candles)) {
+    throw new Error("ModFlow market data failed identity or freshness validation");
+  }
+  const candles = data.candles as ModFlowAnalysisMarketData["candles"];
+  if (candles.length < 15 || candles.some((c) => !c || !Number.isFinite(c.timestamp_ms) ||
+      ![c.open, c.high, c.low, c.close, c.volume, c.buy_volume, c.sell_volume].every(Number.isFinite) ||
+      c.open <= 0 || c.high < c.low || c.volume < 0 || c.buy_volume < 0 || c.sell_volume < 0)) {
+    throw new Error("ModFlow returned malformed or insufficient candle history");
+  }
+  const book = data.orderbook as ModFlowAnalysisMarketData["orderbook"];
+  if (book !== null && (!book || typeof book !== "object" || typeof book.timestamp_ms !== "number" ||
+      book.stale !== false || !Array.isArray(book.bids) || !Array.isArray(book.asks))) {
+    throw new Error("ModFlow returned malformed order-book data");
+  }
+  return data as unknown as ModFlowAnalysisMarketData;
+}
