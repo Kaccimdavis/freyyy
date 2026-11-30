@@ -6,8 +6,6 @@ import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, systemState, users } from "@/db/schema";
 import { fetchModFlowSignals } from "@/lib/modflow-client";
 import { withSignalWorkspace } from "@/lib/signal-cooldown";
-import { getActiveSessions } from "@/lib/market-data";
-import { isMarketWeekendClosed } from "@/lib/market-schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,12 +20,6 @@ function authorized(req: NextRequest) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function isSessionOpen(now: Date) {
-  return getActiveSessions(now.getTime()).sessions.some((session) =>
-    session.active && (session.code === "LDN" || session.code === "NY")
-  );
-}
-
 function countReason(rejected: Record<string, number>, reason: string) {
   rejected[reason] = (rejected[reason] ?? 0) + 1;
 }
@@ -35,13 +27,6 @@ function countReason(rejected: Record<string, number>, reason: string) {
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
-  if (isMarketWeekendClosed("XAUUSD", now)) {
-    return NextResponse.json({ ok: true, skipped: "WEEKEND_CLOSED", scanned: 0, published: 0 });
-  }
-  if (!isSessionOpen(now)) {
-    return NextResponse.json({ ok: true, skipped: "OUTSIDE_LONDON_NEW_YORK", scanned: 0, published: 0 });
-  }
-
   const lock = await pool.connect();
   let acquired = false;
   try {
@@ -176,7 +161,6 @@ export async function GET(req: NextRequest) {
       pushDelivered,
       pushFailed,
       rejected,
-      session: getActiveSessions(now.getTime()).currentLabel,
     });
   } finally {
     if (acquired) await lock.query("SELECT pg_advisory_unlock($1)", [741852964]).catch(() => undefined);
