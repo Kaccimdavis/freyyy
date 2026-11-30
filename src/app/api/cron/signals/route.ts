@@ -5,7 +5,6 @@ import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, systemState, users } from "@/db/schema";
 import { fetchModFlowSignals } from "@/lib/modflow-client";
-import { withSignalWorkspace } from "@/lib/signal-cooldown";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -87,7 +86,10 @@ export async function GET(req: NextRequest) {
           }
 
           const fingerprint = `MODFLOW:XAUUSD:${event.timestamp_ms}:${direction}:${entryPrice.toFixed(2)}`;
-          const result = await withSignalWorkspace(user.id, async ({ tx, now: publishAt, prefs }) => {
+          const result = await db.transaction(async (tx) => {
+            const [owner] = await tx.select({ prefs: users.notificationPrefs })
+              .from(users).where(eq(users.id, user.id)).for("update");
+            if (!owner) return null;
             const [existing] = await tx.select({ id: signals.id }).from(signals).where(and(
               eq(signals.userId, user.id),
               eq(signals.fingerprint, fingerprint),
@@ -126,7 +128,7 @@ export async function GET(req: NextRequest) {
               note: "Published from an authenticated ModFlow entry event. Freyr did not recalculate or approve trade levels.",
             });
 
-            if (prefs.newSignals) await tx.insert(alerts).values({
+            if (owner.prefs.newSignals) await tx.insert(alerts).values({
               userId: user.id,
               category: "SIGNAL",
               severity: "INFO",
@@ -136,7 +138,6 @@ export async function GET(req: NextRequest) {
             });
             return created;
           });
-
           if (result) {
             published++;
             const immediateDelivery = await deliverPendingSignalPushes(user.id);
