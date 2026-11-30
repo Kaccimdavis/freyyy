@@ -28,6 +28,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   const candidates = await db.select().from(signals).where(and(
     eq(signals.userId, userId),
     eq(signals.symbol, "XAUUSD"),
+    eq(signals.strategyName, "ModFlow Order Flow"),
     inArray(signals.status, ["PENDING", "ACTIVE"]),
   )).orderBy(signals.publishedAt);
   if (!candidates.length) return 0;
