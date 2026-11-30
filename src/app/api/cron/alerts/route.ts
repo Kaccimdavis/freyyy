@@ -153,6 +153,7 @@ export async function GET(req: NextRequest) {
             STRUCTURE: deliveryPrefs.bosChoch ?? true,
             ECONOMIC: deliveryPrefs.economicEvents ?? true,
             SL_TP: deliveryPrefs.slTpHits ?? true,
+            MILESTONE: deliveryPrefs.slTpHits ?? true,
             VOLATILITY: deliveryPrefs.volatility ?? true,
             INVALIDATION: deliveryPrefs.invalidations ?? true,
             SYSTEM: deliveryPrefs.systemErrors ?? true,
