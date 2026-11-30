@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { History, RefreshCw } from "lucide-react";
+import { ScreenshotAnalyzePanel } from "@/components/modules/ScreenshotAnalyzePanel";
 import { Button, EmptyState, ErrorBanner, PageHero, PanelSkeleton, type NavTab } from "@/components/ui/primitives";
 
 type ArchiveRow = {
@@ -71,6 +72,7 @@ export function AiAnalystView({
 
   return (
     <div className="space-y-4">
+      <ScreenshotAnalyzePanel />
       {navigation}
       <PageHero
         title="Analysis archive"
