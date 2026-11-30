@@ -13,6 +13,7 @@ export async function GET() {
       status: "LIVE",
       symbol: snapshot.symbol,
       source: snapshot.source,
+      webhookConfigured: snapshot.webhook_configured,
       observedAt: new Date(snapshot.observed_at).toISOString(),
       dataAgeMs: snapshot.data_age_ms,
       activeTrade: snapshot.active_trade,
