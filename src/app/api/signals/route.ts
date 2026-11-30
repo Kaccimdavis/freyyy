@@ -30,7 +30,9 @@ export async function GET() {
       list.push(event);
       eventMap.set(event.signalId, list);
     }
-    const realSignals = rows.filter((row) => !isExampleSignal(row));
+    // Keep archived Freyr signals visible, but report performance only for the
+    // signals generated and managed by the ModFlow engine.
+    const realSignals = rows.filter((row) => !isExampleSignal(row) && row.strategyName === "ModFlow Order Flow");
     const wins = realSignals.filter((row) => isTargetHit(row.status)).length;
     const losses = realSignals.filter((row) => row.status === "SL_HIT").length;
 
@@ -54,7 +56,7 @@ export async function GET() {
       cooldown: { hasOpen: active.length > 0, remainingMs: 0, nextAvailableAt: null, cooldownMs: 0 },
       stats: {
         total: realSignals.length,
-        activeCount: active.filter((row) => !isExampleSignal(row)).length,
+        activeCount: active.filter((row) => !isExampleSignal(row) && row.strategyName === "ModFlow Order Flow").length,
         wins,
         losses,
         winRate: wins + losses > 0 ? Number(((wins / (wins + losses)) * 100).toFixed(1)) : null,
