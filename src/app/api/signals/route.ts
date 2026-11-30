@@ -3,8 +3,7 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { signalEvents, signals } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
-import { isExampleSignal } from "@/lib/signal-cooldown";
-import { isOpenSignal, isTargetHit } from "@/lib/signal-policy";
+import { isExampleSignal, isOpenSignal, isTargetHit } from "@/lib/signal-policy";
 import { fetchSignalQuotes } from "@/lib/signal-quotes";
 import { getMarketScheduleStatus } from "@/lib/market-schedule";
 
