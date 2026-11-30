@@ -21,6 +21,7 @@ type ModFlowSnapshot = {
   status: "LIVE";
   symbol: string;
   source: string;
+  webhookConfigured: boolean;
   observedAt: string;
   dataAgeMs: number;
   activeTrade: Record<string, unknown> | null;
@@ -62,7 +63,7 @@ export function ModFlowView({ timezone }: { timezone: string }) {
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-tertiary">Sole trading intelligence</div>
             <h2 className="mt-1 text-lg font-semibold text-ink">ModFlow Engine</h2>
-            <p className="mt-1 text-xs text-ink-secondary">XAUUSD · {data?.source ?? "Hyperliquid xyz:GOLD"}</p>
+            <p className="mt-1 text-xs text-ink-secondary">XAUUSD · {data?.source ?? "Binance USDⓈ-M XAUUSDT"}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${data ? "bg-bull/10 text-bull" : "bg-bear/10 text-bear"}`}>
@@ -78,11 +79,12 @@ export function ModFlowView({ timezone }: { timezone: string }) {
       {data && (
         <>
           <Panel>
-            <div className="grid grid-cols-2 gap-3 p-1 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 p-1 md:grid-cols-5">
               <div><div className="text-[10px] text-ink-tertiary">Engine</div><div className="mt-1 text-sm font-medium text-ink">ModFlow</div></div>
               <div><div className="text-[10px] text-ink-tertiary">Market</div><div className="mt-1 text-sm font-medium text-ink">{data.symbol}</div></div>
               <div><div className="text-[10px] text-ink-tertiary">Data age</div><div className="mt-1 text-sm font-mono text-ink">{Math.round(data.dataAgeMs / 1000)}s</div></div>
               <div><div className="text-[10px] text-ink-tertiary">Last update</div><div className="mt-1 text-sm text-ink">{new Date(data.observedAt).toLocaleTimeString("en-GB", { timeZone: timezone })}</div></div>
+              <div><div className="text-[10px] text-ink-tertiary">Signal alerts</div><div className={`mt-1 text-sm font-medium ${data.webhookConfigured ? "text-bull" : "text-amber-400"}`}>{data.webhookConfigured ? "Connected" : "Setup required"}</div></div>
             </div>
           </Panel>
 
