@@ -158,7 +158,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "MODFLOW_UNAVAILABLE", published: 0 }, { status: 503 });
     }
 
-    const freshEvents = snapshot.signals
+    const eventMap = new Map<string, (typeof snapshot.signals)[number]>();
+    for (const event of [...snapshot.signals, ...snapshot.pending_events]) {
+      const key = event.event_id ?? `${event.timestamp_ms}:${event.action}:${event.direction}:${event.entry_price}`;
+      eventMap.set(key, event);
+    }
+    const allEvents = [...eventMap.values()].sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+    const lifecycleSnapshot = { ...snapshot, signals: allEvents };
+    const freshEvents = allEvents
       .filter((event) => event.action === "enter")
       .filter((event) => Number.isFinite(event.timestamp_ms) && event.timestamp_ms <= now.getTime() + 30_000 && now.getTime() - event.timestamp_ms <= 10 * 60_000)
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
@@ -175,7 +182,7 @@ export async function GET(req: NextRequest) {
         const queuedDelivery = await deliverPendingSignalPushes(user.id);
         pushDelivered += queuedDelivery.sent;
         pushFailed += queuedDelivery.failed;
-        await syncModFlowLifecycle(user.id, snapshot);
+        await syncModFlowLifecycle(user.id, lifecycleSnapshot);
 
         const masterKey = `automation_master:${user.id}`;
         const [masterRow] = await db.select().from(systemState).where(eq(systemState.key, masterKey)).limit(1);
