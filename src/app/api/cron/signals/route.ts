@@ -26,9 +26,12 @@ function countReason(rejected: Record<string, number>, reason: string) {
 
 async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType<typeof fetchModFlowSignals>>) {
   const trade = snapshot.active_trade;
-  if (!trade || typeof trade.entry_time_ms !== "number" || trade.entry_time_ms <= 0) return 0;
+  if (!trade) return 0;
+  const entryTimeMs = Number(trade.entry_time_ms);
+  const tradeEntryPrice = Number(trade.entry_price);
+  if (!Number.isFinite(entryTimeMs) || entryTimeMs <= 0 || !Number.isFinite(tradeEntryPrice) || tradeEntryPrice <= 0) return 0;
   const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
-  if (!direction || typeof trade.entry_price !== "number") return 0;
+  if (!direction) return 0;
 
   const candidates = await db.select().from(signals).where(and(
     eq(signals.userId, userId),
@@ -37,8 +40,8 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   )).orderBy(signals.publishedAt);
   const matched = candidates.find((row) =>
     row.direction === direction &&
-    Math.abs(row.publishedAt.getTime() - trade.entry_time_ms!) <= 120_000 &&
-    Math.abs(row.entryPrice - trade.entry_price!) <= 0.1
+    Math.abs(row.publishedAt.getTime() - entryTimeMs) <= 120_000 &&
+    Math.abs(row.entryPrice - tradeEntryPrice) <= 0.1
   );
   if (!matched) return 0;
 
@@ -62,7 +65,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         eventType: targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
         previousStatus: current.status,
         newStatus: targetStatus,
-        observedPrice: trade.entry_price as number,
+        observedPrice: tradeEntryPrice,
         note: targetStatus === "CLOSED"
           ? `ModFlow closed the trade. ${String(trade.notes ?? "")}`.trim()
           : "ModFlow confirmed the entry and now owns all trade management.",
@@ -75,7 +78,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     ["break_even", "trail", "exit_warning", "exit"].includes(event.action) &&
     event.active_trade &&
     typeof event.active_trade.entry_time_ms === "number" &&
-    Math.abs(Number(event.active_trade.entry_time_ms) - trade.entry_time_ms!) <= 120_000
+    Math.abs(Number(event.active_trade.entry_time_ms) - entryTimeMs) <= 120_000
   );
   for (const event of lifecycleEvents) {
     const eventType = `MODFLOW_${event.action.toUpperCase()}`;
