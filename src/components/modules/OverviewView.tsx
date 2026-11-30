@@ -49,9 +49,6 @@ interface OverviewData {
     candles: Candle[];
     candlesStatus: string;
     candlesSource: string;
-    atr15: number | null;
-    volatilityPct: number | null;
-    volatilityState: string;
     spread: number;
     spreadBps: number;
     bookStatus: string;
@@ -330,10 +327,8 @@ export function OverviewView({
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-sans text-ink-secondary uppercase">M15 ATR / Vol</div>
-                  <div className="mt-0.5 text-ink">
-                    {gold.atr15 !== null ? `$${gold.atr15.toFixed(2)}` : "—"} · {gold.volatilityState}
-                  </div>
+                  <div className="text-[10px] font-sans text-ink-secondary uppercase">Verified M15 Bars</div>
+                  <div className="mt-0.5 text-ink">{gold.candles.length}</div>
                 </div>
                 <div>
                   <div className="text-[10px] font-sans text-ink-secondary uppercase">L2 Spread</div>
@@ -358,7 +353,6 @@ export function OverviewView({
                 decimals={2}
                 height={300}
                 timezone={timezone}
-                showEma
                 showVolume
               />
             </div>
