@@ -16,7 +16,7 @@ export const maxDuration = 45;
 
 const FRAME = { "3m": 180_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 const MAX_BYTES = 3_300_000;
-const Payload = z.object({ symbol: z.string().trim().toUpperCase().max(12).default("XAUUSD"), timeframe: z.enum(["3m", "5m", "15m", "1h", "4h", "1d"]).default("15m"),
+const Payload = z.object({ symbol: z.literal("XAUUSD").default("XAUUSD"), timeframe: z.enum(["3m", "5m", "15m", "1h", "4h", "1d"]).default("15m"),
   capturedAt: z.iso.datetime({ offset: true }).optional(), imageDataUrl: z.string().max(4_400_035), readLabels: z.boolean().default(false),
 });
 const visionRequests = new Map<number, number>();
