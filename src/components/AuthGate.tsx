@@ -51,7 +51,7 @@ export default function AuthGate() {
   }
 
   const inputClass = "h-12 w-full rounded-xl border border-white/15 bg-black/55 px-4 text-sm text-white outline-none backdrop-blur-xl transition placeholder:text-white/35 focus:border-[#B7FF45]/80 focus:ring-2 focus:ring-[#B7FF45]/15";
-  const outlineButton = "flex h-8 w-full items-center justify-center gap-2 rounded-full border border-white/35 bg-black/55 px-3 text-[11px] font-semibold tracking-wide text-white shadow-[0_5px_16px_rgba(0,0,0,0.3)] backdrop-blur-xl transition hover:border-[#B7FF45]/80 hover:bg-black/70 active:scale-[0.99]";
+  const outlineButton = "flex h-7 w-full items-center justify-center gap-1.5 rounded-full border border-white/35 bg-black/55 px-2.5 text-[10px] font-semibold tracking-wide text-white shadow-[0_4px_12px_rgba(0,0,0,0.28)] backdrop-blur-xl transition hover:border-[#B7FF45]/80 hover:bg-black/70 active:scale-[0.99]";
 
   return (
     <main className="relative isolate min-h-[100svh] overflow-hidden bg-[#050605] text-white">
@@ -73,7 +73,7 @@ export default function AuthGate() {
             onClick={() => setError("Google sign-in is not configured on this deployment yet. Continue with email for now.")}
             className={outlineButton}
           >
-            <span aria-hidden="true" className="text-[12px] font-black text-[#B7FF45]">G</span>
+            <span aria-hidden="true" className="text-[10px] font-black text-[#B7FF45]">G</span>
             <span>Continue with Google</span>
           </button>
           <button
@@ -81,11 +81,11 @@ export default function AuthGate() {
             onClick={() => { setEmailOpen(true); setError(""); }}
             className={outlineButton}
           >
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#B7FF45] shadow-[0_0_9px_rgba(183,255,69,0.4)]" />
+            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#B7FF45] shadow-[0_0_7px_rgba(183,255,69,0.4)]" />
             <span>Continue with email</span>
           </button>
 
-          <label className="relative flex h-8 w-full items-center justify-center gap-2 rounded-full border border-white/35 bg-black/60 px-3 text-[10px] font-semibold tracking-wide text-white shadow-[0_5px_16px_rgba(0,0,0,0.3)] backdrop-blur-xl">
+          <label className="relative flex h-7 w-full items-center justify-center gap-1.5 rounded-full border border-white/35 bg-black/60 px-2.5 text-[9px] font-semibold tracking-wide text-white shadow-[0_4px_12px_rgba(0,0,0,0.28)] backdrop-blur-xl">
             <span>{timezone}</span>
             <select
               aria-label="Timezone"
@@ -104,7 +104,7 @@ export default function AuthGate() {
           )}
         </section>
 
-        <footer className="absolute bottom-[3.2%] left-0 flex w-full items-center justify-center gap-4 px-4 text-[9px] font-medium tracking-wide text-white/65">
+        <footer className="absolute bottom-[3.2%] left-0 flex w-full items-center justify-center gap-3 px-4 text-[7px] font-medium tracking-wide text-white/60">
           <a href="/legal/privacy" className="transition hover:text-white">Privacy Policy</a>
           <span aria-hidden="true" className="text-white/55">•</span>
           <a href="/legal/terms" className="transition hover:text-white">Terms of Use</a>
