@@ -111,7 +111,8 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
   for (const item of [...data.signals, ...data.pending_events]) {
     if (!item || typeof item !== "object") throw new Error("ModFlow returned a malformed signal");
     const event = item as Record<string, unknown>;
-    if (typeof event.timestamp_ms !== "number" ||
+    if ((event.event_id !== undefined && (typeof event.event_id !== "string" || !/^[a-f0-9]{64}$/.test(event.event_id))) ||
+        typeof event.timestamp_ms !== "number" ||
         !["buy", "sell"].includes(String(event.direction)) ||
         typeof event.composite_score !== "number" ||
         typeof event.action !== "string" ||
