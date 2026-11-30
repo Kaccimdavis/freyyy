@@ -261,6 +261,7 @@ export async function GET(req: NextRequest) {
             countReason(rejected, "DUPLICATE_MODFLOW_EVENT");
           }
         }
+        await syncModFlowLifecycle(user.id, snapshot);
       } catch (error) {
         console.error("ModFlow signal delivery failed for user", user.id, error);
         countReason(rejected, "USER_DELIVERY_ERROR");
