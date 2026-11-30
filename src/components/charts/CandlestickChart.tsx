@@ -3,8 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import type { Candle } from "@/lib/market-data";
-import type { LiquidityLevel, StructureEvent, ZoneBlock } from "@/lib/engines/liquidity";
-import type { VolumeProfileBucket } from "@/lib/engines/modflow";
 import { formatDateTime, formatPrice } from "@/components/ui/primitives";
 
 export interface SignalGuideLines {
@@ -22,17 +20,7 @@ interface CandlestickChartProps {
   height?: number;
   timezone?: string;
   showVolume?: boolean;
-  showEma?: boolean;
   hollowCandles?: boolean;
-  levels?: LiquidityLevel[];
-  zones?: ZoneBlock[];
-  events?: StructureEvent[];
-  volumeProfile?: {
-    buckets: VolumeProfileBucket[];
-    poc: number;
-    vah: number;
-    val: number;
-  };
   signalLines?: SignalGuideLines;
   expandable?: boolean;
 }
@@ -46,29 +34,6 @@ function plotWidth(width: number, decimals: number) {
   return { axis, size: Math.max(28, width - axis - 10) };
 }
 
-function calcEmaSeries(candles: Candle[], period: number): Array<number | null> {
-  const out: Array<number | null> = [];
-  if (candles.length === 0) return out;
-  const k = 2 / (period + 1);
-  let ema: number | null = null;
-  let sum = 0;
-  for (let i = 0; i < candles.length; i++) {
-    const c = candles[i].close;
-    if (i < period - 1) {
-      sum += c;
-      out.push(null);
-    } else if (i === period - 1) {
-      sum += c;
-      ema = sum / period;
-      out.push(ema);
-    } else {
-      ema = c * k + (ema ?? c) * (1 - k);
-      out.push(ema);
-    }
-  }
-  return out;
-}
-
 export function CandlestickChart({
   symbol,
   timeframe,
@@ -77,12 +42,7 @@ export function CandlestickChart({
   height = 360,
   timezone = "UTC",
   showVolume = true,
-  showEma = false,
   hollowCandles = false,
-  levels = [],
-  zones = [],
-  events = [],
-  volumeProfile,
   signalLines,
   expandable = true,
 }: CandlestickChartProps) {
@@ -127,8 +87,6 @@ export function CandlestickChart({
     return () => ro.disconnect();
   }, [activeHeight]);
 
-  const ema20 = useMemo(() => (showEma ? calcEmaSeries(candles, 20) : []), [candles, showEma]);
-  const ema50 = useMemo(() => (showEma ? calcEmaSeries(candles, 50) : []), [candles, showEma]);
 
   const view = useMemo(() => {
     const total = candles.length;
@@ -225,159 +183,6 @@ export function CandlestickChart({
     ctx.lineTo(padLeft + plotW + 0.5, H - axisBottomH);
     ctx.stroke();
 
-    // 2. Optional integrated Volume Profile histogram on left edge
-    if (volumeProfile && volumeProfile.buckets.length > 0) {
-      const maxBucketVol = Math.max(...volumeProfile.buckets.map((b) => b.totalVolume), 1e-9);
-      const maxBarW = Math.min(plotW * 0.22, 115);
-
-      // Value area shaded background band
-      const yVah = Math.max(padTop, Math.min(padTop + plotH, yOf(volumeProfile.vah)));
-      const yVal = Math.max(padTop, Math.min(padTop + plotH, yOf(volumeProfile.val)));
-      ctx.fillStyle = alpha(palette.ink, 0.035);
-      ctx.fillRect(padLeft, Math.min(yVah, yVal), plotW, Math.abs(yVal - yVah));
-
-      for (const b of volumeProfile.buckets) {
-        if (b.priceHigh < pLow || b.priceLow > pHigh) continue;
-        const y1 = Math.max(padTop, yOf(b.priceHigh));
-        const y2 = Math.min(padTop + plotH, yOf(b.priceLow));
-        const bh = Math.max(1.5, y2 - y1 - 1);
-        const bw = (b.totalVolume / maxBucketVol) * maxBarW;
-        ctx.fillStyle = b.isPoc
-          ? alpha(palette.ink, 0.42)
-          : b.inValueArea
-            ? alpha(palette.ink, 0.12)
-            : alpha(palette.ink, 0.05);
-        ctx.fillRect(padLeft, y1, bw, bh);
-      }
-
-      // POC dashed gold line
-      if (volumeProfile.poc >= pLow && volumeProfile.poc <= pHigh) {
-        const py = Math.round(yOf(volumeProfile.poc)) + 0.5;
-        ctx.save();
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = alpha(palette.ink, 0.72);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(padLeft, py);
-        ctx.lineTo(padLeft + plotW, py);
-        ctx.stroke();
-        ctx.restore();
-        ctx.fillStyle = palette.ink;
-        ctx.font = '600 9.5px "SF Mono", monospace';
-        ctx.fillText(`POC`, padLeft + 6, py - 7);
-      }
-    }
-
-    // 3. Liquidity & Structure Zones (FVGs, Order Blocks, Breaker Blocks, Mitigation Blocks)
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(padLeft, padTop, plotW, plotH);
-    ctx.clip();
-
-    for (const z of zones) {
-      if (z.high < pLow || z.low > pHigh) continue;
-      const yTop = yOf(z.high);
-      const yBot = yOf(z.low);
-      const zh = Math.max(3, yBot - yTop);
-      const startIdx = bars.findIndex((b) => b.time >= z.startTime);
-      const sx = startIdx >= 0 ? Math.max(padLeft, xOf(startIdx)) : padLeft;
-      const isBull = z.direction === "BULLISH";
-      const isFvg = z.kind === "FVG";
-      const isBreaker = z.kind === "BREAKER_BLOCK";
-
-      ctx.fillStyle = isBreaker
-        ? alpha(palette.ink, 0.09)
-        : isBull
-          ? isFvg
-            ? alpha(palette.bull, 0.085)
-            : alpha(palette.bull, 0.12)
-          : isFvg
-            ? alpha(palette.bear, 0.085)
-            : alpha(palette.bear, 0.12);
-      ctx.fillRect(sx, yTop, padLeft + plotW - sx, zh);
-
-      ctx.strokeStyle = isBreaker
-        ? alpha(palette.ink, 0.32)
-        : isBull
-          ? alpha(palette.bull, 0.30)
-          : alpha(palette.bear, 0.30);
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(sx + 0.5, yTop + 0.5, padLeft + plotW - sx - 1, Math.max(2, zh - 1));
-
-      if (zh >= 9) {
-        ctx.font = '500 9px system-ui, sans-serif';
-        ctx.fillStyle = isBreaker ? alpha(palette.ink, 0.8) : isBull ? alpha(palette.bull, 0.8) : alpha(palette.bear, 0.82);
-        ctx.textAlign = "right";
-        ctx.fillText(z.label.toUpperCase(), padLeft + plotW - 6, yTop + Math.min(zh / 2, 10));
-        ctx.textAlign = "left";
-      }
-    }
-
-    // 4. Horizontal Liquidity Price Levels (BSL/SSL/EQH/EQL/PDH/PDL/Sessions/IDM)
-    const placedLabelsY: number[] = [];
-    for (const lv of levels) {
-      if (lv.price < pLow || lv.price > pHigh) continue;
-      const y = Math.round(yOf(lv.price)) + 0.5;
-      const color =
-        lv.kind === "PDH" || lv.kind === "PDL" || lv.kind === "PWH" || lv.kind === "PWL"
-          ? alpha(palette.ink, 0.62)
-          : lv.side === "BUY_SIDE"
-            ? alpha(palette.bear, 0.45)
-            : alpha(palette.bull, 0.45);
-      ctx.save();
-      ctx.setLineDash(lv.priority === "HIGH" ? [5, 4] : [2, 4]);
-      ctx.strokeStyle = lv.swept ? alpha(palette.ink, 0.18) : color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(padLeft, y);
-      ctx.lineTo(padLeft + plotW, y);
-      ctx.stroke();
-      ctx.restore();
-
-      // Avoid overlapping micro badges
-      if (!placedLabelsY.some((py) => Math.abs(py - y) < 13)) {
-        placedLabelsY.push(y);
-        const tag = `${lv.shortLabel} ${formatPrice(lv.price, decimals)}`;
-        ctx.font = '500 9.5px "SF Mono", monospace';
-        const tw = ctx.measureText(tag).width + 8;
-        ctx.fillStyle = alpha(palette.surface, 0.88);
-        ctx.fillRect(padLeft + 6, y - 8, tw, 15);
-        ctx.fillStyle = lv.swept
-          ? palette.quiet
-          : lv.kind === "PDH" || lv.kind === "PDL" || lv.kind === "PWH" || lv.kind === "PWL"
-            ? palette.ink
-            : lv.side === "BUY_SIDE"
-              ? palette.bear
-              : palette.bull;
-        ctx.fillText(tag, padLeft + 10, y);
-      }
-    }
-
-    // 5. Optional EMA20 / EMA50 overlays
-    const drawLine = (series: Array<number | null>, color: string) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      let started = false;
-      for (let i = 0; i < bars.length; i++) {
-        const val = series[view.start + i];
-        if (val === null || val === undefined) continue;
-        const x = xOf(i);
-        const y = yOf(val);
-        if (!started) {
-          ctx.moveTo(x, y);
-          started = true;
-        } else {
-          ctx.lineTo(x, y);
-        }
-      }
-      ctx.stroke();
-    };
-    if (showEma && ema20.length) {
-      drawLine(ema20, alpha(palette.ink, 0.78));
-      drawLine(ema50, alpha(palette.ink, 0.36));
-    }
-
     // 6. Optional Signal Levels (Entry / SL / TP)
     if (signalLines) {
       const guides: Array<{ p?: number; label: string; color: string }> = [
@@ -438,46 +243,6 @@ export function CandlestickChart({
         ctx.fillRect(bx, top, bodyW, bh);
       }
     }
-
-    // 8. Structure markers (BOS / CHOCH / SWEEP / STOP_HUNT)
-    for (const ev of events) {
-      const idx = bars.findIndex((b) => Math.abs(b.time - ev.time) < 60_000 || b.time >= ev.time);
-      if (idx < 0 || idx >= bars.length) continue;
-      if (ev.price < pLow || ev.price > pHigh) continue;
-      const x = xOf(idx);
-      const isBull = ev.direction === "BULLISH";
-      const y = isBull ? Math.min(padTop + plotH - 8, yOf(bars[idx].low) + 12) : Math.max(padTop + 10, yOf(bars[idx].high) - 12);
-      const txt =
-        ev.type === "CHOCH"
-          ? "CHoCH"
-          : ev.type === "BOS"
-            ? "BOS"
-            : ev.type === "STOP_HUNT"
-              ? "HUNT"
-              : "SWP";
-      ctx.font = '600 8.5px system-ui, sans-serif';
-      const w = ctx.measureText(txt).width + 6;
-      const bg =
-        ev.type === "SWEEP" || ev.type === "STOP_HUNT"
-          ? alpha(palette.ink, 0.22)
-          : isBull
-            ? alpha(palette.bull, 0.18)
-            : alpha(palette.bear, 0.18);
-      const fg =
-        ev.type === "SWEEP" || ev.type === "STOP_HUNT"
-          ? palette.ink
-          : isBull
-            ? palette.bull
-            : palette.bear;
-      ctx.fillStyle = bg;
-      ctx.fillRect(x - w / 2, y - 6, w, 12);
-      ctx.fillStyle = fg;
-      ctx.textAlign = "center";
-      ctx.fillText(txt, x, y);
-      ctx.textAlign = "left";
-    }
-
-    ctx.restore();
 
     // 9. Volume histogram subplot
     if (volH > 0) {
@@ -575,14 +340,7 @@ export function CandlestickChart({
     view,
     decimals,
     showVolume,
-    showEma,
     hollowCandles,
-    ema20,
-    ema50,
-    levels,
-    zones,
-    events,
-    volumeProfile,
     signalLines,
     hoverIdx,
     hoverY,
