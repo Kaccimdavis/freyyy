@@ -57,9 +57,12 @@ export async function POST(req: NextRequest) {
 
     let capturedAt = input.capturedAt;
     let labelReading: ChartAnalysisSnapshot["labelReading"] = "USER_SELECTED";
+    let visionWarning: string | null = null;
     if (input.readLabels) {
-      if (!isAuthenticated) return NextResponse.json({ error: "Sign in to use chart label reading." }, { status: 401 });
-      if (!chartVisionConfigured()) return NextResponse.json({ error: "Chart label reading is not configured. Use the chart details above." }, { status: 503 });
+      if (!isAuthenticated) return NextResponse.json({ error: "Sign in to analyze chart screenshots." }, { status: 401 });
+      if (!chartVisionConfigured()) {
+        visionWarning = "OpenAI Vision is not configured; the selected chart timeframe was used.";
+      } else {
       const stamp = Date.now();
       for (const [id, previous] of visionRequests) if (stamp - previous > 30_000) visionRequests.delete(id);
       if (visionRequests.has(user.id)) return NextResponse.json({ error: "Please wait before reading another chart image." }, { status: 429 });
@@ -73,7 +76,8 @@ export async function POST(req: NextRequest) {
         // Vision may read a chart timestamp, but screenshot review always uses the current hosted ModFlow feed.
         if (known || labels.timeframe || labels.capturedAt) labelReading = "IMAGE_ASSISTED";
       } catch {
-        return NextResponse.json({ error: "Chart labels couldn’t be read. Turn off label reading and enter the chart details manually." }, { status: 503 });
+        visionWarning = "OpenAI Vision could not read the chart labels; the selected chart timeframe was used.";
+      }
       }
     }
     const now = Date.now();
@@ -127,7 +131,8 @@ export async function POST(req: NextRequest) {
       bidDepthPct: depth.status === "LIVE" ? flow.summary.bidPressurePct : null, askDepthPct: depth.status === "LIVE" ? flow.summary.askPressurePct : null, labelReading,
     };
     const deltaDescription = flow.validationNotes.some((note) => note.includes("exchange aggressor-side")) ? "Delta and CVD use exchange aggressor-side buy/sell volume from hosted ModFlow." : "Delta and CVD are estimates from candle volume and close location, not exchange aggressor-side measurements.";
-    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). ${deltaDescription} OpenAI Vision was used only to read chart labels. ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
+    const visionDescription = visionWarning ?? "OpenAI Vision was used only to read chart labels; it did not calculate market direction or trading levels.";
+    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). ${deltaDescription} ${visionDescription} ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
     let saved = null;
     if (isAuthenticated) {
       [saved] = await db.insert(aiAnalyses).values({ userId: user.id, symbol: market.symbol, timeframes: [input.timeframe], currentPrice: last.close,
