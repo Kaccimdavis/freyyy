@@ -25,6 +25,9 @@ export interface Candle {
   close: number;
   volume: number;
   trades?: number;
+  /** Exchange aggressor-side volume when supplied by the live ModFlow feed. */
+  buyVolume?: number;
+  sellVolume?: number;
 }
 
 export interface OrderBookLevel {
