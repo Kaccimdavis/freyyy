@@ -48,11 +48,11 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     );
   };
 
-  const applyTradePhase = async (trade: Record<string, unknown> | null | undefined) => {
+  const applyTradePhase = async (trade: Record<string, unknown> | null | undefined, eventNote?: string) => {
     const matched = matchTrade(trade);
     if (!matched) return;
     const phase = String(trade?.phase ?? "");
-    const tradeNote = String(trade?.notes ?? "");
+    const tradeNote = String(eventNote ?? trade?.notes ?? "");
     const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
       ? "TP_HIT"
       : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
@@ -86,7 +86,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
 
   // Persisted event snapshots make lifecycle recovery work even after a ModFlow restart.
   for (const event of snapshot.signals) {
-    await applyTradePhase(event.active_trade);
+    await applyTradePhase(event.active_trade, event.notes);
     if (!["break_even", "trail", "exit_warning", "exit", "milestone"].includes(event.action)) continue;
     const trade = event.active_trade;
     const matched = matchTrade(trade);
