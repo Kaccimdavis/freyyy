@@ -25,33 +25,38 @@ function countReason(rejected: Record<string, number>, reason: string) {
 
 
 async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType<typeof fetchModFlowSignals>>) {
-  const trade = snapshot.active_trade;
-  if (!trade) return 0;
-  const entryTimeMs = Number(trade.entry_time_ms);
-  const tradeEntryPrice = Number(trade.entry_price);
-  if (!Number.isFinite(entryTimeMs) || entryTimeMs <= 0 || !Number.isFinite(tradeEntryPrice) || tradeEntryPrice <= 0) return 0;
-  const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
-  if (!direction) return 0;
-
   const candidates = await db.select().from(signals).where(and(
     eq(signals.userId, userId),
     eq(signals.symbol, "XAUUSD"),
     inArray(signals.status, ["PENDING", "ACTIVE"]),
   )).orderBy(signals.publishedAt);
-  const matched = candidates.find((row) =>
-    row.direction === direction &&
-    Math.abs(row.publishedAt.getTime() - entryTimeMs) <= 120_000 &&
-    Math.abs(row.entryPrice - tradeEntryPrice) <= 0.1
-  );
-  if (!matched) return 0;
+  if (!candidates.length) return 0;
 
+  const statusById = new Map(candidates.map((row) => [row.id, row.status]));
   let updated = 0;
-  const phase = String(trade.phase ?? "");
-  const targetStatus = phase === "closed"
-    ? "CLOSED"
-    : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
 
-  if (targetStatus && matched.status !== targetStatus) {
+  const matchTrade = (trade: Record<string, unknown> | null | undefined) => {
+    if (!trade) return undefined;
+    const entryTime = Number(trade.entry_time_ms);
+    const entryPrice = Number(trade.entry_price);
+    const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
+    if (!direction || !Number.isFinite(entryTime) || entryTime <= 0 || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
+    return candidates.find((row) =>
+      row.direction === direction &&
+      Math.abs(row.publishedAt.getTime() - entryTime) <= 120_000 &&
+      Math.abs(row.entryPrice - entryPrice) <= 0.1
+    );
+  };
+
+  const applyTradePhase = async (trade: Record<string, unknown> | null | undefined) => {
+    const matched = matchTrade(trade);
+    if (!matched) return;
+    const phase = String(trade?.phase ?? "");
+    const targetStatus = phase === "closed"
+      ? "CLOSED"
+      : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+    if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
+
     await db.transaction(async (tx) => {
       const [current] = await tx.select().from(signals)
         .where(and(eq(signals.id, matched.id), eq(signals.userId, userId))).for("update");
@@ -65,28 +70,29 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         eventType: targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
         previousStatus: current.status,
         newStatus: targetStatus,
-        observedPrice: tradeEntryPrice,
+        observedPrice: Number(trade?.entry_price) || null,
         note: targetStatus === "CLOSED"
-          ? `ModFlow closed the trade. ${String(trade.notes ?? "")}`.trim()
+          ? ("ModFlow closed the trade. " + String(trade?.notes ?? "")).trim()
           : "ModFlow confirmed the entry and now owns all trade management.",
       });
     });
+    statusById.set(matched.id, targetStatus);
     updated++;
-  }
+  };
 
-  const lifecycleEvents = snapshot.signals.filter((event) =>
-    ["break_even", "trail", "exit_warning", "exit"].includes(event.action) &&
-    event.active_trade &&
-    typeof event.active_trade.entry_time_ms === "number" &&
-    Math.abs(Number(event.active_trade.entry_time_ms) - entryTimeMs) <= 120_000
-  );
-  for (const event of lifecycleEvents) {
-    const eventType = `MODFLOW_${event.action.toUpperCase()}`;
-    const stop = Number(event.active_trade?.stop_loss);
+  // Persisted event snapshots make lifecycle recovery work even after a ModFlow restart.
+  for (const event of snapshot.signals) {
+    await applyTradePhase(event.active_trade);
+    if (!["break_even", "trail", "exit_warning", "exit"].includes(event.action)) continue;
+    const trade = event.active_trade;
+    const matched = matchTrade(trade);
+    if (!matched) continue;
+    const eventType = "MODFLOW_" + event.action.toUpperCase();
+    const stop = Number(trade?.stop_loss);
     const note = [
-      event.notes || `ModFlow lifecycle event: ${event.action}.`,
-      Number.isFinite(stop) && stop > 0 ? `ModFlow-managed stop: ${stop.toFixed(2)}.` : "",
-      `Event timestamp: ${event.timestamp_ms}.`,
+      event.notes || ("ModFlow lifecycle event: " + event.action + "."),
+      Number.isFinite(stop) && stop > 0 ? "ModFlow-managed stop: " + stop.toFixed(2) + "." : "",
+      "Event timestamp: " + event.timestamp_ms + ".",
     ].filter(Boolean).join(" ");
     await db.transaction(async (tx) => {
       const [existing] = await tx.select({ id: signalEvents.id }).from(signalEvents).where(and(
@@ -100,8 +106,8 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       await tx.insert(signalEvents).values({
         signalId: matched.id,
         eventType,
-        previousStatus: matched.status,
-        newStatus: targetStatus ?? matched.status,
+        previousStatus: statusById.get(matched.id) ?? matched.status,
+        newStatus: statusById.get(matched.id) ?? matched.status,
         observedPrice: event.signals[0]?.price_level ?? null,
         note,
       });
@@ -112,12 +118,14 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         category,
         severity: event.action === "exit" || event.action === "exit_warning" ? "WARNING" : "INFO",
         symbol: "XAUUSD",
-        title: `ModFlow · ${event.action.replaceAll("_", " ")}`,
+        title: "ModFlow · " + event.action.replaceAll("_", " "),
         message: note,
       });
     });
     updated++;
   }
+
+  await applyTradePhase(snapshot.active_trade);
   return updated;
 }
 
