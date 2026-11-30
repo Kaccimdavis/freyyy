@@ -27,7 +27,6 @@ type ArchiveRecord = ArchiveRow & {
 
 export function AiAnalystView({
   timezone,
-  onNavigate,
   navigation,
 }: {
   timezone: string;
