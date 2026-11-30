@@ -76,7 +76,7 @@ export function AiAnalystView({
       {navigation}
       <PageHero
         title="Analysis archive"
-        description="Historical Freyr analysis records are read-only. All new market analysis and trading decisions are handled by ModFlow."
+        description="Review up to four XAUUSD chart timeframes with Freyr’s internal ModFlow and Liquidity engines. Published trading signals remain exclusively controlled by hosted ModFlow."
         icon={<History className="h-5 w-5" />}
         actions={<Button size="sm" variant="secondary" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>}
       />
@@ -121,7 +121,7 @@ export function AiAnalystView({
           ))}
         </div>
       ) : (
-        <EmptyState title="No archived analyses" description="Freyr no longer runs independent technical or strategy analysis. ModFlow is the only trading intelligence engine." />
+        <EmptyState title="No archived analyses" description="Upload XAUUSD screenshots above to create a saved chart review." />
       )}
     </div>
   );
