@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
-import { alerts, signalEvents, signals, systemState, users } from "@/db/schema";
+import { alerts, signalEvents, signals, users } from "@/db/schema";
 import { fetchModFlowSignals } from "@/lib/modflow-client";
 
 export const runtime = "nodejs";
@@ -183,14 +183,6 @@ export async function GET(req: NextRequest) {
         pushDelivered += queuedDelivery.sent;
         pushFailed += queuedDelivery.failed;
         await syncModFlowLifecycle(user.id, lifecycleSnapshot);
-
-        const masterKey = `automation_master:${user.id}`;
-        const [masterRow] = await db.select().from(systemState).where(eq(systemState.key, masterKey)).limit(1);
-        const master = masterRow?.value as { masterEnabled?: boolean; emergencyStopped?: boolean } | undefined;
-        if (!master?.masterEnabled || master.emergencyStopped) {
-          countReason(rejected, master?.emergencyStopped ? "EMERGENCY_STOP" : "MONITORING_DISABLED");
-          continue;
-        }
 
         for (const event of freshEvents) {
           const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
