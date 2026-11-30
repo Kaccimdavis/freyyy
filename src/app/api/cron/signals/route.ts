@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
 
     const freshEvents = snapshot.signals
       .filter((event) => event.action === "enter")
-      .filter((event) => Number.isFinite(event.timestamp_ms) && now.getTime() - event.timestamp_ms <= 10 * 60_000)
+      .filter((event) => Number.isFinite(event.timestamp_ms) && event.timestamp_ms <= now.getTime() + 30_000 && now.getTime() - event.timestamp_ms <= 10 * 60_000)
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
 
     const owners = await db.select().from(users);
@@ -155,6 +155,7 @@ export async function GET(req: NextRequest) {
         const queuedDelivery = await deliverPendingSignalPushes(user.id);
         pushDelivered += queuedDelivery.sent;
         pushFailed += queuedDelivery.failed;
+        await syncModFlowLifecycle(user.id, snapshot);
 
         const masterKey = `automation_master:${user.id}`;
         const [masterRow] = await db.select().from(systemState).where(eq(systemState.key, masterKey)).limit(1);
@@ -163,8 +164,6 @@ export async function GET(req: NextRequest) {
           countReason(rejected, master?.emergencyStopped ? "EMERGENCY_STOP" : "MONITORING_DISABLED");
           continue;
         }
-
-        await syncModFlowLifecycle(user.id, snapshot);
 
         for (const event of freshEvents) {
           const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
