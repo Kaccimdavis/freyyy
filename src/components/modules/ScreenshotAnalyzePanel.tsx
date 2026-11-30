@@ -85,7 +85,7 @@ export function ScreenshotAnalyzePanel() {
           <h2 className="mt-1 text-[16px] font-semibold text-ink">Multi-timeframe chart review</h2>
           <p className="mt-1 max-w-[58ch] text-[12px] leading-relaxed text-ink-secondary">Upload up to four chart screenshots. OpenAI Vision reads only the chart header labels; Freyr’s internal ModFlow and Liquidity engines calculate the market reading from verified market data.</p>
         </div>
-        <span className="rounded-md border border-outline px-2 py-1 text-[10px] text-ink-secondary">{visionAvailable === false ? "Vision not configured" : "Vision label assist"}</span>
+        <span className="rounded-md border border-outline px-2 py-1 text-[10px] text-ink-secondary">{visionAvailable === false ? "Vision unavailable · manual timeframe" : visionAvailable === null ? "Checking Vision…" : "Vision label assist"}</span>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {FRAMES.map((frame) => {
@@ -99,7 +99,7 @@ export function ScreenshotAnalyzePanel() {
               {slot?.data ? <img src={slot.data} alt={`${frame} uploaded chart`} className="h-36 w-full rounded-lg bg-black object-contain" /> : <button type="button" className="freyr-analysis-tile flex min-h-36 w-full flex-col items-center justify-center gap-2" onClick={() => inputRefs.current[frame]?.click()}><ImagePlus size={22} /><span className="text-[12px] font-medium">Add {frame} screenshot</span><span className="text-[10px] text-ink-secondary">PNG, JPEG or WebP · max 3.3 MB</span></button>}
               <input ref={(node) => { inputRefs.current[frame] = node; }} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void choose(frame, event.target.files?.[0]); event.currentTarget.value = ""; }} />
               {slot?.error && <ErrorBanner message={slot.error} />}
-              {slot?.data && <Button size="sm" variant="primary" className="w-full" disabled={slot.busy || visionAvailable === false} onClick={() => void analyze(frame)}>{slot.busy ? <><LoaderCircle size={14} className="animate-spin" /> Analyzing…</> : slot.review ? "Analyze again" : "Analyze screenshot"}</Button>}
+              {slot?.data && <Button size="sm" variant="primary" className="w-full" disabled={slot.busy} onClick={() => void analyze(frame)}>{slot.busy ? <><LoaderCircle size={14} className="animate-spin" /> Analyzing…</> : slot.review ? "Analyze again" : "Analyze screenshot"}</Button>}
               {slot?.review && <div className="space-y-2 border-t border-outline pt-2.5">
                 <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold text-ink">ModFlow reading</span><span className="text-[10px] text-ink-secondary">{slot.review.snapshot.bias}</span></div>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
