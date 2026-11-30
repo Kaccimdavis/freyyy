@@ -19,7 +19,7 @@ const MAX_BYTES = 3_300_000;
 const Payload = z.object({ symbol: z.literal("XAUUSD").default("XAUUSD"), timeframe: z.enum(["3m", "5m", "15m", "1h", "4h", "1d"]).default("15m"),
   capturedAt: z.iso.datetime({ offset: true }).optional(), imageDataUrl: z.string().max(4_400_035), readLabels: z.boolean().default(false),
 });
-const visionRequests = new Map<number, number>();
+const visionRequests = new Map<number, number[]>();
 
 export async function GET() {
   const { isAuthenticated } = await getActiveUser();
@@ -64,9 +64,14 @@ export async function POST(req: NextRequest) {
         visionWarning = "OpenAI Vision is not configured; the selected chart timeframe was used.";
       } else {
       const stamp = Date.now();
-      for (const [id, previous] of visionRequests) if (stamp - previous > 30_000) visionRequests.delete(id);
-      if (visionRequests.has(user.id)) return NextResponse.json({ error: "Please wait before reading another chart image." }, { status: 429 });
-      visionRequests.set(user.id, stamp);
+      for (const [id, previous] of visionRequests) {
+        const recent = previous.filter((time) => stamp - time <= 30_000);
+        if (recent.length) visionRequests.set(id, recent);
+        else visionRequests.delete(id);
+      }
+      const recent = visionRequests.get(user.id) ?? [];
+      if (recent.length >= 4) return NextResponse.json({ error: "You can read up to four chart images every 30 seconds." }, { status: 429 });
+      visionRequests.set(user.id, [...recent, stamp]);
       try {
         const labels = await readChartLabels(clean);
         const displayed = labels.symbol?.toUpperCase().split(":").pop()?.replace(/[^A-Z0-9]/g, "");
