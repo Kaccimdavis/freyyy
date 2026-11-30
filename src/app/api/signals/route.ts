@@ -56,19 +56,6 @@ export async function GET() {
   }
 }
 
-const SymbolSchema = z.string().trim().toUpperCase().refine((symbol) => INSTRUMENTS.some((item) => item.symbol === symbol), "Unsupported market");
-const FrameSchema = z.enum(["3m", "5m", "15m", "1h", "4h", "1d"]);
-const RequestSchema = z.discriminatedUnion("mode", [
-  z.object({
-    mode: z.literal("manual"), symbol: SymbolSchema.default("XAUUSD"), direction: z.enum(["BUY", "SELL"]),
-    entryPrice: z.number().positive(), stopLoss: z.number().positive(), takeProfit: z.number().positive(),
-    confidence: z.number().int().min(SIGNAL_MIN_CONFIDENCE).max(100), timeframe: FrameSchema.default("15m"), strategyName: z.string().trim().min(2).max(120),
-    marketConditions: z.string().trim().min(4).max(500), confirmations: z.array(z.string().trim().min(2).max(200)).min(2).max(10),
-    invalidationRule: z.string().trim().min(4).max(300), initialStatus: z.enum(["PENDING", "ACTIVE"]).default("PENDING"), strategyId: z.number().int().positive().optional(),
-  }).strict(),
-  z.object({ mode: z.literal("ai"), symbol: SymbolSchema.default("XAUUSD"), timeframe: FrameSchema.default("15m"), confidenceThreshold: z.number().min(SIGNAL_MIN_CONFIDENCE).max(100).default(SIGNAL_MIN_CONFIDENCE), strategyId: z.number().int().positive().optional() }),
-]);
-
 function gateResponse(gate: { hasOpen: boolean; remainingMs: number; nextAvailableAt: string | null }) {
   if (gate.remainingMs > 0) {
     const retryAfterSec = Math.ceil(gate.remainingMs / 1000);
@@ -103,7 +90,7 @@ export async function POST(req: NextRequest) {
 
     let candidate: Omit<typeof signals.$inferInsert, "userId" | "fingerprint">;
     let observedPrice: number | null = null;
-    if (input.mode === "ai") {
+    {
       const analysis = await runMultiEngineAnalysis({ symbol: instrument.symbol, confidenceThreshold: input.confidenceThreshold, minRiskReward, footprintConfluences: user.chartPrefs?.footprintConfluences });
       if (analysis.dataStatus !== "LIVE" && analysis.dataStatus !== "DELAYED") return NextResponse.json({ error: "Verified market data is unavailable. No signal was published." }, { status: 503 });
       if (analysis.setupState !== "VALID" || analysis.direction === "NEUTRAL" || analysis.confirmationsCount < 2) {
@@ -118,22 +105,10 @@ export async function POST(req: NextRequest) {
         dataSource: analysis.dataSource, dataStatus: analysis.dataStatus, status: "PENDING",
       };
       observedPrice = analysis.currentPrice > 0 ? analysis.currentPrice : null;
-    } else {
-      if (/\b2\.6(18)?\b/i.test(`${input.strategyName} ${input.marketConditions}`)) {
-        return NextResponse.json({ error: "That strategy is not supported." }, { status: 400 });
-      }
-      const { entryPrice, stopLoss, takeProfit } = input;
-      candidate = {
-        symbol: instrument.symbol, direction: input.direction, timeframe: input.timeframe, entryPrice, stopLoss, takeProfit,
-        riskReward: Number((Math.abs(takeProfit - entryPrice) / Math.abs(entryPrice - stopLoss)).toFixed(2)),
-        confidence: input.confidence, strategyId: strategy?.id, strategyName: strategy?.name ?? input.strategyName,
-        marketConditions: input.marketConditions, confirmations: input.confirmations, invalidationRule: input.invalidationRule,
-        dataSource: "User-published", dataStatus: "MANUAL", status: input.initialStatus,
-      };
     }
     if (candidate.confidence < SIGNAL_MIN_CONFIDENCE) return NextResponse.json({ error: `Signal confidence is below the mandatory ${SIGNAL_MIN_CONFIDENCE}% publication threshold. No signal was published.`, confidence: candidate.confidence, requiredConfidence: SIGNAL_MIN_CONFIDENCE }, { status: 422 });
     if (!validSignalLevels(candidate.direction === "BUY" ? "BUY" : "SELL", candidate.entryPrice, candidate.stopLoss, candidate.takeProfit) || !Number.isFinite(candidate.riskReward)) {
-      return NextResponse.json({ error: "Stop loss and take profit must be on opposite sides of the entry." }, { status: input.mode === "ai" ? 422 : 400 });
+      return NextResponse.json({ error: "Stop loss and take profit must be on opposite sides of the entry." }, { status: 422 });
     }
     if (!meetsMinimumRiskReward(candidate.riskReward, minRiskReward)) {
       return NextResponse.json({
