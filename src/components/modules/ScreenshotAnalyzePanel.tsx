@@ -38,6 +38,7 @@ function price(value: number | null) {
 export function ScreenshotAnalyzePanel() {
   const [slots, setSlots] = useState<Partial<Record<Frame, Slot>>>({});
   const [visionAvailable, setVisionAvailable] = useState<boolean | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
   const inputRefs = useRef<Partial<Record<Frame, HTMLInputElement | null>>>({});
 
   useEffect(() => {
@@ -66,23 +67,36 @@ export function ScreenshotAnalyzePanel() {
     setSlots((previous) => ({ ...previous, [frame]: { name: file.name, data } }));
   }
 
-  async function analyze(frame: Frame) {
-    const slot = slots[frame];
-    if (!slot?.data || slot.busy) return;
-    setSlots((previous) => ({ ...previous, [frame]: { ...slot, busy: true, error: undefined } }));
-    try {
-      const response = await fetch("/api/analyst/screenshot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ symbol: "XAUUSD", timeframe: frame, imageDataUrl: slot.data, readLabels: true }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Screenshot analysis failed.");
-      setSlots((previous) => ({ ...previous, [frame]: { ...slot, busy: false, review: result } }));
-    } catch (error) {
-      setSlots((previous) => ({ ...previous, [frame]: { ...slot, busy: false, error: error instanceof Error ? error.message : "Screenshot analysis failed." } }));
-    }
+  async function analyzeAll() {
+    const selected = FRAMES.map((frame) => ({ frame, slot: slots[frame] }));
+    if (batchBusy || selected.some(({ slot }) => !slot?.data)) return;
+
+    setBatchBusy(true);
+    setSlots((previous) => Object.fromEntries(
+      FRAMES.map((frame) => [frame, previous[frame] ? { ...previous[frame], error: undefined } : undefined]),
+    ));
+
+    await Promise.all(selected.map(async ({ frame, slot }) => {
+      if (!slot?.data) return;
+      try {
+        const response = await fetch("/api/analyst/screenshot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ symbol: "XAUUSD", timeframe: frame, imageDataUrl: slot.data, readLabels: true }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? "Screenshot analysis failed.");
+        setSlots((previous) => ({ ...previous, [frame]: { ...slot, review: result, error: undefined } }));
+      } catch (error) {
+        setSlots((previous) => ({
+          ...previous,
+          [frame]: { ...slot, error: error instanceof Error ? error.message : "Screenshot analysis failed." },
+        }));
+      }
+    }));
+
+    setBatchBusy(false);
   }
 
   return (
@@ -107,7 +121,6 @@ export function ScreenshotAnalyzePanel() {
               {slot?.data ? <img src={slot.data} alt={`${frame} uploaded chart`} className="h-36 w-full rounded-lg bg-black object-contain" /> : <button type="button" className="freyr-analysis-tile flex min-h-36 w-full flex-col items-center justify-center gap-2" onClick={() => inputRefs.current[frame]?.click()}><ImagePlus size={22} /><span className="text-[12px] font-medium">Add {frame} screenshot</span><span className="text-[10px] text-ink-secondary">PNG, JPEG or WebP · max 3.3 MB</span></button>}
               <input ref={(node) => { inputRefs.current[frame] = node; }} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void choose(frame, event.target.files?.[0]); event.currentTarget.value = ""; }} />
               {slot?.error && <ErrorBanner message={slot.error} />}
-              {slot?.data && <Button size="sm" variant="primary" className="w-full" disabled={slot.busy} onClick={() => void analyze(frame)}>{slot.busy ? <><LoaderCircle size={14} className="animate-spin" /> Analyzing…</> : slot.review ? "Analyze again" : "Analyze screenshot"}</Button>}
               {slot?.review && <div className="space-y-2 border-t border-outline pt-2.5">
                 <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold text-ink">ModFlow reading</span><span className="text-[10px] text-ink-secondary">{slot.review.snapshot.bias}</span></div>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -138,6 +151,10 @@ export function ScreenshotAnalyzePanel() {
           );
         })}
       </div>
+      <Button size="md" variant="primary" className="w-full" disabled={batchBusy || FRAMES.some((frame) => !slots[frame]?.data)} onClick={() => void analyzeAll()}>
+        {batchBusy ? <><LoaderCircle size={15} className="animate-spin" /> Analyzing all four charts…</> : FRAMES.every((frame) => slots[frame]?.review) ? "Analyze all four again" : "Analyze all four charts"}
+      </Button>
+      <p className="text-[10px] text-ink-tertiary">{FRAMES.filter((frame) => slots[frame]?.data).length} of 4 screenshots uploaded · all four are required to run the combined review.</p>
       <p className="text-[10.5px] leading-relaxed text-ink-tertiary">Where the selected source does not provide aggressor-side volume, Delta and CVD are estimates from candle volume. Order-book pressure is shown only when a current live depth snapshot is available. Screenshot analysis is a chart review, not a published trading signal.</p>
     </section>
   );
