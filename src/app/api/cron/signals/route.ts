@@ -116,7 +116,9 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         note,
       });
       const hardLevelExit = event.action === "exit" &&
-        (String(event.notes).startsWith("STOP_LOSS_HIT") || String(event.notes).startsWith("TAKE_PROFIT_HIT"));
+        (String(event.notes).startsWith("STOP_LOSS_HIT") ||
+         String(event.notes).startsWith("TAKE_PROFIT_HIT") ||
+         String(event.notes).startsWith("MANAGED_STOP_HIT"));
       const category = event.action === "milestone" ? "MILESTONE" :
         event.action === "exit_warning" || (event.action === "exit" && !hardLevelExit) ? "INVALIDATION" : "SL_TP";
       const enabled = category === "INVALIDATION" ? owner?.prefs.invalidations : owner?.prefs.slTpHits;
