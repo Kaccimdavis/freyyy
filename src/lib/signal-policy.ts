@@ -3,7 +3,7 @@ export const SIGNAL_MAX_AGE_MS = 3 * 60 * 60_000;
 export const SIGNAL_COOLDOWN_MS = 10 * 60_000;
 // The partial-target state is retained for previously published signals only.
 export const OPEN_SIGNAL_STATUSES = ["PENDING", "ACTIVE", "TP1_REACHED"] as const;
-export const SIGNAL_STATUSES = [...OPEN_SIGNAL_STATUSES, "TP_HIT", "TP2_REACHED", "SL_HIT", "INVALIDATED", "EXPIRED"] as const;
+export const SIGNAL_STATUSES = [...OPEN_SIGNAL_STATUSES, "TP_HIT", "TP2_REACHED", "SL_HIT", "INVALIDATED", "EXPIRED", "CLOSED"] as const;
 export type SignalStatus = typeof SIGNAL_STATUSES[number];
 
 export function isOpenSignal(status: string) {
@@ -56,5 +56,5 @@ export function signalPriceOutcome(signal: { direction: string; stopLoss: number
 
 export const statusLabel: Record<SignalStatus, string> = {
   PENDING: "Pending", ACTIVE: "Active", TP1_REACHED: "Partial milestone", TP2_REACHED: "Take profit reached", TP_HIT: "Take profit reached",
-  SL_HIT: "Stop loss reached", INVALIDATED: "Invalidated", EXPIRED: "Expired",
+  SL_HIT: "Stop loss reached", INVALIDATED: "Invalidated", EXPIRED: "Expired", CLOSED: "Closed by ModFlow",
 };
