@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import webpush from "web-push";
 import { db } from "@/db";
 import { alerts, pushDeliveries, pushSubscriptions, users } from "@/db/schema";
@@ -35,7 +35,7 @@ export async function deliverPendingSignalPushes(userId: number): Promise<{ sent
         eq(alerts.userId, userId),
         eq(alerts.category, "SIGNAL"),
         isNull(alerts.pushSentAt),
-        lt(activeSince, alerts.createdAt),
+        gt(alerts.createdAt, activeSince),
       ));
       return { sent, failed };
     }
@@ -46,7 +46,7 @@ export async function deliverPendingSignalPushes(userId: number): Promise<{ sent
         eq(alerts.userId, userId),
         eq(alerts.category, "SIGNAL"),
         isNull(alerts.pushSentAt),
-        lt(activeSince, alerts.createdAt),
+        gt(alerts.createdAt, activeSince),
       )),
     ]);
     if (!subscriptions.length || !pendingAlerts.length) return { sent, failed };
