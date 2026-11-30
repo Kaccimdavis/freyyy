@@ -126,7 +126,8 @@ export async function POST(req: NextRequest) {
       estimatedDelta: hasVolume ? flow.summary.sessionDelta : null, poc: hasVolume ? flow.volumeProfile.poc : null, vah: hasVolume ? flow.volumeProfile.vah : null, val: hasVolume ? flow.volumeProfile.val : null,
       bidDepthPct: depth.status === "LIVE" ? flow.summary.bidPressurePct : null, askDepthPct: depth.status === "LIVE" ? flow.summary.askPressurePct : null, labelReading,
     };
-    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). Delta and CVD use exchange aggressor-side volume where supplied by the live feed; OpenAI Vision was used only to read chart labels. ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
+    const deltaDescription = flow.validationNotes.some((note) => note.includes("exchange aggressor-side")) ? "Delta and CVD use exchange aggressor-side buy/sell volume from hosted ModFlow." : "Delta and CVD are estimates from candle volume and close location, not exchange aggressor-side measurements.";
+    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). ${deltaDescription} OpenAI Vision was used only to read chart labels. ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
     let saved = null;
     if (isAuthenticated) {
       [saved] = await db.insert(aiAnalyses).values({ userId: user.id, symbol: market.symbol, timeframes: [input.timeframe], currentPrice: last.close,
