@@ -167,10 +167,10 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
-    {row && <CurrentSignal signal={row} now={now} timezone={timezone} onOpen={() => { setAuditError(""); setSelectedId(row.id); }} />}
+    {row && <CurrentSignal signal={row} timezone={timezone} onOpen={() => setSelectedId(row.id)} />}
     {!row && !loadError && <section className="freyr-signal-empty" aria-label="Signal availability">
       {!data ? <div role="status" aria-label="Loading signals" className="w-full space-y-3"><div className="h-4 w-36 animate-pulse rounded bg-ink/[0.08]" /><div className="grid grid-cols-3 gap-2"><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /></div><div className="h-9 w-40 animate-pulse rounded-xl bg-ink/[0.07]" /></div> : <>
-        <p><strong className="font-semibold text-ink">No active signal.</strong>{remaining > 0 && <> Next evaluation in <span className="font-medium tabular-nums text-ink">{countdown(remaining)}</span>.</>}</p>
+        <p><strong className="font-semibold text-ink">No active signal.</strong> ModFlow continues scanning for qualified setups.</p>
 
       </>}
     </section>}
