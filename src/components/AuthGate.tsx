@@ -51,7 +51,7 @@ export default function AuthGate() {
   }
 
   const inputClass = "h-12 w-full rounded-xl border border-white/15 bg-black/55 px-4 text-sm text-white outline-none backdrop-blur-xl transition placeholder:text-white/35 focus:border-[#B7FF45]/80 focus:ring-2 focus:ring-[#B7FF45]/15";
-  const outlineButton = "flex h-[46px] w-full items-center justify-center gap-3 rounded-full border border-white/35 bg-black/55 px-5 text-[15px] font-semibold tracking-wide text-white shadow-[0_8px_28px_rgba(0,0,0,0.38)] backdrop-blur-xl transition hover:border-[#B7FF45]/80 hover:bg-black/70 active:scale-[0.99]";
+  const outlineButton = "flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-white/35 bg-black/55 px-4 text-[13px] font-semibold tracking-wide text-white shadow-[0_6px_20px_rgba(0,0,0,0.32)] backdrop-blur-xl transition hover:border-[#B7FF45]/80 hover:bg-black/70 active:scale-[0.99]";
 
   return (
     <main className="relative isolate min-h-[100svh] overflow-hidden bg-[#050605] text-white">
@@ -62,18 +62,18 @@ export default function AuthGate() {
 
       <div className="relative z-20 min-h-[100svh]">
         <div className="absolute left-1/2 top-[51.5%] w-full -translate-x-1/2 -translate-y-1/2 px-3 text-center">
-          <div className="select-none whitespace-nowrap text-[clamp(2.2rem,9vw,4.4rem)] font-semibold leading-none tracking-[0.24em] text-white [text-shadow:0_4px_22px_rgba(0,0,0,0.5)]">
-            FREYR<span className="text-[#B7FF45]">.</span>
+          <div className="select-none whitespace-nowrap text-[clamp(1.75rem,7vw,3.35rem)] font-semibold leading-none tracking-[0.24em] text-white [text-shadow:0_4px_22px_rgba(0,0,0,0.5)]">
+            FREYR
           </div>
         </div>
 
-        <section className="absolute bottom-[17.5%] left-1/2 w-[min(82%,460px)] -translate-x-1/2 space-y-3">
+        <section className="absolute bottom-[17.5%] left-1/2 w-[min(76%,380px)] -translate-x-1/2 space-y-2.5">
           <button
             type="button"
             onClick={() => setError("Google sign-in is not configured on this deployment yet. Continue with email for now.")}
             className={outlineButton}
           >
-            <span aria-hidden="true" className="text-[17px] font-black text-[#B7FF45]">G</span>
+            <span aria-hidden="true" className="text-[14px] font-black text-[#B7FF45]">G</span>
             <span>Continue with Google</span>
           </button>
           <button
@@ -81,11 +81,11 @@ export default function AuthGate() {
             onClick={() => { setEmailOpen(true); setError(""); }}
             className={outlineButton}
           >
-            <span aria-hidden="true" className="h-[11px] w-[11px] rounded-full bg-[#B7FF45] shadow-[0_0_12px_rgba(183,255,69,0.45)]" />
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#B7FF45] shadow-[0_0_9px_rgba(183,255,69,0.4)]" />
             <span>Continue with email</span>
           </button>
 
-          <label className="flex h-[46px] w-full items-center justify-center gap-3 rounded-full border border-white/35 bg-black/60 px-5 text-[15px] font-semibold tracking-wide text-white shadow-[0_8px_28px_rgba(0,0,0,0.38)] backdrop-blur-xl">
+          <label className="relative flex h-9 w-full items-center justify-center gap-2 rounded-full border border-white/35 bg-black/60 px-4 text-[13px] font-semibold tracking-wide text-white shadow-[0_6px_20px_rgba(0,0,0,0.32)] backdrop-blur-xl">
             <span>{timezone}</span>
             <select
               aria-label="Timezone"
@@ -120,11 +120,11 @@ export default function AuthGate() {
                 <h1 className="text-2xl font-semibold tracking-tight">{mode === "login" ? "Welcome back" : "Create account"}</h1>
                 <p className="mt-2 text-sm text-white/55">{mode === "login" ? "Sign in with your email and password." : "Create your Freyr account."}</p>
               </div>
-              <button type="button" aria-label="Close email sign-in" onClick={() => { setEmailOpen(false); setError(""); }} className="rounded-full border border-white/15 px-3 py-1 text-lg text-white/65 hover:text-white">×</button>
+              <button type="button" aria-label="Close email sign-in" onClick={() => { setEmailOpen(false); setError(""); }} className="rounded-full border border-white/15 px-2.5 py-0.5 text-base text-white/65 hover:text-white">×</button>
             </div>
 
             <div className="mb-5 grid grid-cols-2 rounded-xl border border-white/10 bg-black/35 p-1">
-              <button type="button" onClick={() => { setMode("login"); setError(""); }} className={`rounded-lg py-2.5 text-xs font-semibold transition ${mode === "login" ? "bg-white/15 text-white" : "text-white/45"}`}>Sign in</button>
+              <button type="button" onClick={() => { setMode("login"); setError(""); }} className={`rounded-lg py-2 text-[11px] font-semibold transition ${mode === "login" ? "bg-white/15 text-white" : "text-white/45"}`}>Sign in</button>
               <button type="button" onClick={() => { setMode("register"); setError(""); }} className={`rounded-lg py-2.5 text-xs font-semibold transition ${mode === "register" ? "bg-white/15 text-white" : "text-white/45"}`}>Create account</button>
             </div>
 
@@ -141,7 +141,7 @@ export default function AuthGate() {
                 <input required type="password" minLength={mode === "register" ? 8 : 6} maxLength={120} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"} className={inputClass} />
               </label>
               {error && <p role="alert" className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-xs leading-5 text-red-200">{error}</p>}
-              <button disabled={busy} type="submit" className="h-12 w-full rounded-xl bg-[#B7FF45] text-sm font-bold text-[#10140a] shadow-[0_8px_28px_rgba(183,255,69,0.15)] transition hover:bg-[#c8ff70] disabled:cursor-wait disabled:opacity-60">
+              <button disabled={busy} type="submit" className="h-10 w-full rounded-xl bg-[#B7FF45] text-[13px] font-bold text-[#10140a] shadow-[0_8px_28px_rgba(183,255,69,0.15)] transition hover:bg-[#c8ff70] disabled:cursor-wait disabled:opacity-60">
                 {busy ? "Please wait…" : mode === "login" ? "Sign in to Freyr" : "Create account"}
               </button>
             </form>
