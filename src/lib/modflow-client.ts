@@ -19,6 +19,16 @@ export interface ModFlowSignalEvent {
     strength: number;
     details?: Record<string, unknown>;
   }>;
+  active_trade?: {
+    instrument: string;
+    direction: "buy" | "sell";
+    phase: string;
+    entry_time_ms: number;
+    entry_price: number;
+    stop_loss: number;
+    take_profit: number;
+    [key: string]: unknown;
+  } | null;
   [key: string]: unknown;
 }
 
