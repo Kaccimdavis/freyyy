@@ -92,7 +92,7 @@ export async function GET() {
       sessions: getActiveSessions(),
       ai: {
         direction: aiDirection,
-        setupState: activeTrade && ["position_open", "break_even", "trailing"].includes(String(activeTrade.phase)) ? "VALID" : latestModFlowEvent ? "VALID" : "WATCHLIST",
+        setupState: activeTrade && ["position_open", "break_even", "trailing"].includes(String(activeTrade.phase)) ? "VALID" : "WATCHLIST",
         confidenceScore: aiConfidence,
         briefing: latestModFlowEvent?.notes ?? "ModFlow is scanning for qualified gold setups.",
         setupExplanation: latestModFlowEvent?.notes ?? "No new ModFlow decision is available.",
