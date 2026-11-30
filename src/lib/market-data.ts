@@ -435,35 +435,6 @@ function setCached<T>(key: string, value: T, ttlMs: number) {
   cache.set(key, { value, fetchedAtMs: Date.now(), ttlMs });
 }
 
-export function computeAtr(candles: Candle[], period = 14): number | null {
-  if (candles.length < period + 1) return null;
-  const trs: number[] = [];
-  for (let i = 1; i < candles.length; i++) {
-    const prev = candles[i - 1];
-    const cur = candles[i];
-    const tr = Math.max(
-      cur.high - cur.low,
-      Math.abs(cur.high - prev.close),
-      Math.abs(cur.low - prev.close)
-    );
-    trs.push(tr);
-  }
-  const slice = trs.slice(-period);
-  return slice.reduce((a, b) => a + b, 0) / slice.length;
-}
-
-export function classifyVolatility(atr: number | null, price: number | null): {
-  pct: number | null;
-  state: MarketQuote["volatilityState"];
-} {
-  if (atr === null || price === null || price <= 0) return { pct: null, state: "UNAVAILABLE" };
-  const pct = (atr / price) * 100;
-  if (pct < 0.15) return { pct, state: "LOW" };
-  if (pct < 0.4) return { pct, state: "MODERATE" };
-  if (pct < 0.85) return { pct, state: "ELEVATED" };
-  return { pct, state: "HIGH" };
-}
-
 export function getActiveSessions(nowMs = Date.now()): {
   sessions: TradingSessionInfo[];
   currentLabel: string;
