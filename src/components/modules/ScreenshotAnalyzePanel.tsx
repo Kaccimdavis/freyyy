@@ -20,7 +20,15 @@ type Snapshot = {
   askDepthPct: number | null;
   labelReading: string;
 };
-type Review = { snapshot: Snapshot; market: string; explanation: string; saved: { id: number } | null };
+type LiquidityReading = {
+  structureBias: string;
+  lastStructureEvent: { type: string; direction: string; price: number; label: string; detail: string } | null;
+  levels: Array<{ id: string; kind: string; label: string; price: number; side: string; swept: boolean; priority: string }>;
+  events: Array<{ id: string; type: string; direction: string; price: number; label: string; detail: string }>;
+  zones: Array<{ id: string; kind: string; direction: string; high: number; low: number; label: string; mitigated: boolean; strength: string }>;
+  sessions: Array<{ session: string; high: number | null; low: number | null; range: number | null; sweptHigh: boolean; sweptLow: boolean; candleCount: number }>;
+};
+type Review = { snapshot: Snapshot; liquidity: LiquidityReading; market: string; explanation: string; saved: { id: number } | null };
 type Slot = { name: string; data: string; review?: Review; busy?: boolean; error?: string };
 
 function price(value: number | null) {
@@ -104,6 +112,24 @@ export function ScreenshotAnalyzePanel() {
                 <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold text-ink">ModFlow reading</span><span className="text-[10px] text-ink-secondary">{slot.review.snapshot.bias}</span></div>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   {[[ "Structure", slot.review.snapshot.structure ], [ "Net delta", slot.review.snapshot.estimatedDelta == null ? "Unavailable" : slot.review.snapshot.estimatedDelta.toFixed(2) ], [ "POC", price(slot.review.snapshot.poc) ], [ "VAH", price(slot.review.snapshot.vah) ], [ "VAL", price(slot.review.snapshot.val) ], [ "Data source", slot.review.snapshot.source ]].map(([label, value]) => <div key={label} className="rounded-md bg-panel p-2"><div className="text-[9px] uppercase tracking-wide text-ink-tertiary">{label}</div><div className="mt-0.5 break-words font-medium text-ink">{value}</div></div>)}
+                </div>
+                <div className="rounded-md border border-outline bg-panel/60 p-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">Liquidity & market structure</div>
+                  <p className="mt-1 text-[11px] text-ink">{slot.review.liquidity.structureBias}</p>
+                  {slot.review.liquidity.lastStructureEvent && <p className="mt-1 text-[10px] text-ink-secondary">{slot.review.liquidity.lastStructureEvent.label} · {slot.review.liquidity.lastStructureEvent.direction} · {price(slot.review.liquidity.lastStructureEvent.price)}</p>}
+                  {slot.review.liquidity.levels.length > 0 && <div className="mt-2 space-y-1">
+                    {slot.review.liquidity.levels.slice(0, 5).map((level) => <div key={level.id} className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className="min-w-0 truncate text-ink-secondary">{level.label} · {level.kind}{level.swept ? " · swept" : ""}</span>
+                      <span className="shrink-0 font-medium text-ink">{price(level.price)}</span>
+                    </div>)}
+                  </div>}
+                  {slot.review.liquidity.zones.length > 0 && <div className="mt-2 border-t border-outline pt-2">
+                    <div className="mb-1 text-[9px] uppercase tracking-wide text-ink-tertiary">Supply / demand zones</div>
+                    {slot.review.liquidity.zones.slice(0, 3).map((zone) => <div key={zone.id} className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className="truncate text-ink-secondary">{zone.label} · {zone.direction}{zone.mitigated ? " · mitigated" : ""}</span>
+                      <span className="shrink-0 font-medium text-ink">{price(zone.low)}–{price(zone.high)}</span>
+                    </div>)}
+                  </div>}
                 </div>
                 <p className="text-[10.5px] leading-relaxed text-ink-secondary">{slot.review.explanation}</p>
                 {slot.review.saved && <p className="text-[10px] text-bull">Saved to analysis history.</p>}
