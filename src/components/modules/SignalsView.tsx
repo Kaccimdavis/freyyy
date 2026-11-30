@@ -13,7 +13,7 @@ interface Signal {
   id: number; symbol: string; direction: "BUY" | "SELL"; entryPrice: number; stopLoss: number; takeProfit: number;
   riskReward: number; confidence: number; timeframe: string; strategyName: string; marketConditions: string; confirmations: string[];
   invalidationRule: string; status: SignalStatus; dataStatus: string; publishedAt: string; closedAt: string | null;
-  currentPrice: number | null; quoteObservedAt?: string | null; example: boolean; events: AuditEvent[];
+  currentPrice: number | null; quoteObservedAt?: string | null; example: boolean; managedBy?: "MODFLOW" | "LEGACY_FREYR"; events: AuditEvent[];
 }
 interface SignalData {
   signals: Signal[];
@@ -66,7 +66,11 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
   const [heading, coaching] = insight(signal);
   return <article className="freyr-panel space-y-3.5 p-3.5 sm:space-y-4 sm:p-5">
     <div className="flex items-start justify-between gap-2.5">
-      <div><h2 className="text-[19px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">{name}</h2><p className="mt-0.5 text-[13px] text-ink-secondary">{subtitle}</p></div>
+      <div>
+        <h2 className="text-[19px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">{name}</h2>
+        <p className="mt-0.5 text-[13px] text-ink-secondary">{subtitle}</p>
+        {signal.managedBy === "LEGACY_FREYR" && <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-warn">Legacy Freyr · not monitored by ModFlow</p>}
+      </div>
       <DirectionBadge direction={signal.direction} />
     </div>
     <PriceLevels signal={signal} />
@@ -74,7 +78,8 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
       <span>Risk : reward <strong className="ml-1 font-medium tabular-nums text-ink">1:{signal.riskReward}</strong></span>
       <SignalStatusBadge status={signal.status} />
     </div>
-    {active && <div className="rounded-lg bg-inset px-3 py-2 text-[11px] text-ink-secondary">Trade monitoring and protective-level management are handled by ModFlow.</div>}
+    {active && signal.managedBy === "MODFLOW" && <div className="rounded-lg bg-inset px-3 py-2 text-[11px] text-ink-secondary">Trade monitoring and protective-level management are handled by ModFlow.</div>}
+    {active && signal.managedBy === "LEGACY_FREYR" && <div className="rounded-lg border border-warn/20 bg-warn/[0.06] px-3 py-2 text-[11px] text-ink-secondary">This legacy signal is no longer monitored or managed. Verify any related open position independently.</div>}
     <div className="freyr-inset px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary sm:px-3.5 sm:py-3">
       <p><strong className="font-semibold text-ink">Posted {formatTimeAgo(signal.publishedAt).toLowerCase()}.</strong> {heading}. {coaching}</p>
       <div className="mt-0.5 flex min-h-8 flex-wrap items-center justify-between gap-1.5 text-[11px]">
