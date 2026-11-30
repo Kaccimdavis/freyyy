@@ -56,7 +56,7 @@ function requiredEnv(name: string): string {
 
 export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
   const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
-  const secret = requiredEnv("MODFLOW_SHARED_SECRET");
+  const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
   const timestamp = String(Math.floor(Date.now() / 1000));
