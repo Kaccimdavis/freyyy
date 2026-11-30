@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 export interface ModFlowSignalEvent {
   timestamp_ms: number;
@@ -57,13 +57,15 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
   if (secret.length < 32) throw new Error("MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const canonical = `${timestamp}\nGET\n/v1/signals\n`;
+  const nonce = randomUUID();
+  const canonical = `${timestamp}\n${nonce}\nGET\n/v1/signals\n`;
   const signature = createHmac("sha256", secret).update(canonical).digest("hex");
 
   const response = await fetch(`${baseUrl}/v1/signals`, {
     method: "GET",
     headers: {
       "x-freyr-timestamp": timestamp,
+      "x-freyr-nonce": nonce,
       "x-freyr-signature": signature,
       accept: "application/json",
     },
