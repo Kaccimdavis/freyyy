@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 export interface ModFlowSignalEvent {
   timestamp_ms: number;
@@ -78,7 +78,26 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
     throw new Error(`ModFlow request failed (${response.status}): ${detail.slice(0, 240)}`);
   }
 
-  const payload: unknown = await response.json();
+  const rawBody = await response.text();
+  const responseTimestamp = response.headers.get("x-modflow-timestamp");
+  const responseNonce = response.headers.get("x-modflow-nonce");
+  const responseHash = response.headers.get("x-modflow-content-sha256") ?? "";
+  const responseSignature = response.headers.get("x-modflow-signature") ?? "";
+  if (responseTimestamp !== timestamp || responseNonce !== nonce || !/^[a-f0-9]{64}$/.test(responseHash) ||
+      !/^[a-f0-9]{64}$/.test(responseSignature)) {
+    throw new Error("ModFlow response authentication headers are invalid");
+  }
+  const contentHash = createHash("sha256").update(rawBody, "utf8").digest("hex");
+  if (contentHash !== responseHash) throw new Error("ModFlow response content hash mismatch");
+  const responseCanonical = `${timestamp}\n${nonce}\nGET\n/v1/signals\n${contentHash}\n`;
+  const expectedResponseSignature = createHmac("sha256", secret).update(responseCanonical).digest();
+  const suppliedResponseSignature = Buffer.from(responseSignature, "hex");
+  if (suppliedResponseSignature.length !== expectedResponseSignature.length ||
+      !timingSafeEqual(suppliedResponseSignature, expectedResponseSignature)) {
+    throw new Error("ModFlow response signature verification failed");
+  }
+
+  const payload: unknown = JSON.parse(rawBody);
   if (!payload || typeof payload !== "object") throw new Error("ModFlow returned an invalid response");
   const data = payload as Record<string, unknown>;
   if (data.ok !== true || data.engine !== "modflow" || data.symbol !== "XAUUSD" ||
