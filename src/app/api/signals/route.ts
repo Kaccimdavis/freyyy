@@ -56,6 +56,16 @@ export async function GET() {
   }
 }
 
+const SymbolSchema = z.string().trim().toUpperCase().refine((symbol) => INSTRUMENTS.some((item) => item.symbol === symbol), "Unsupported market");
+const FrameSchema = z.enum(["3m", "5m", "15m", "1h", "4h", "1d"]);
+const RequestSchema = z.object({
+  mode: z.literal("ai"),
+  symbol: SymbolSchema.default("XAUUSD"),
+  timeframe: FrameSchema.default("15m"),
+  confidenceThreshold: z.number().min(SIGNAL_MIN_CONFIDENCE).max(100).default(SIGNAL_MIN_CONFIDENCE),
+  strategyId: z.number().int().positive().optional(),
+});
+
 function gateResponse(gate: { hasOpen: boolean; remainingMs: number; nextAvailableAt: string | null }) {
   if (gate.remainingMs > 0) {
     const retryAfterSec = Math.ceil(gate.remainingMs / 1000);
