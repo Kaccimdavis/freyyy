@@ -133,6 +133,10 @@ export function runModFlowAnalysis(params: {
   const bars = valid.slice(-96);
   const validationNotes: string[] = [];
 
+  const hasAggressorVolume = bars.some((bar) => Number.isFinite(bar.buyVolume) && Number.isFinite(bar.sellVolume) && (bar.buyVolume ?? 0) + (bar.sellVolume ?? 0) > 0);
+  if (hasAggressorVolume) validationNotes.push("Delta and CVD use exchange aggressor-side buy/sell volume supplied by hosted ModFlow.");
+  else if (hasVolume) validationNotes.push("Delta and CVD are estimates derived from candle volume and close location; they are not exchange aggressor-side measurements.");
+
   if (rejected > 0) {
     validationNotes.push(`Excluded ${rejected} malformed candle(s) during payload validation.`);
   }
