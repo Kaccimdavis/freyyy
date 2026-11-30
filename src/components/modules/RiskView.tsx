@@ -357,8 +357,7 @@ export function RiskView() {
               <div className="mt-3 rounded-lg border border-bear/25 bg-bear/[0.07] px-3 py-2 text-[11.5px] text-bear">
                 {!validGeom
                   ? `Invalid stop/target coordinates for a ${calc.direction} trade.`
-                  : breachDaily
-                    ? `Trade risk (${rPct}%) exceeds remaining daily loss budget (${(c.maxDailyLossPct - c.dailyLossPct).toFixed(2)}%).`
+                  : `Trade risk (${rPct}%) exceeds remaining daily loss budget (${(c.maxDailyLossPct - c.dailyLossPct).toFixed(2)}%).`}
               </div>
             )}
           </Panel>
