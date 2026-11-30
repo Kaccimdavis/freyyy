@@ -39,6 +39,7 @@ export interface ModFlowSignalSnapshot {
   engine: "modflow";
   symbol: "XAUUSD";
   source: string;
+  webhook_configured: boolean;
   observed_at: number;
   data_age_ms: number;
   signals: ModFlowSignalEvent[];
