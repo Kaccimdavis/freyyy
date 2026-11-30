@@ -383,9 +383,9 @@ export function MarketsView({
                 <div className="mt-1 text-[14px] text-ink">{formatPrice(data.rangeLow, dec)}</div>
               </div>
               <div className="freyr-card px-3.5 py-2.5">
-                <div className="font-sans text-[10px] text-ink-secondary uppercase">Prev Week High / Low</div>
+                <div className="font-sans text-[10px] text-ink-secondary uppercase">Data Updated</div>
                 <div className="mt-1 text-[13px] text-ink-secondary">
-                  {formatPrice(data.overlays.pwh, dec)} / {formatPrice(data.overlays.pwl, dec)}
+                  {data.cacheAgeSec}s ago
                 </div>
               </div>
             </div>
