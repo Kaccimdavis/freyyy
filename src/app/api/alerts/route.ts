@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
     const parsed = PatchSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid alert action" }, { status: 400 });
     const { action, id } = parsed.data;
+    let created = 0;
 
     if (action === "mark_read" && id) {
       await db.update(alerts).set({ isRead: true })
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest) {
               title,
               message: `Scheduled in ${hours}h · Forecast ${upcoming.forecast} vs Prior ${upcoming.previous}. Review event risk before trading.`,
             });
+            created++;
           }
         }
       } finally {
@@ -99,7 +101,7 @@ export async function POST(req: NextRequest) {
       .orderBy(desc(alerts.createdAt))
       .limit(60);
     return NextResponse.json({
-      created: action === "scan_live" ? 1 : 0,
+      created,
       alerts: updated,
       unreadCount: updated.filter((alert) => !alert.isRead).length,
       marketScanningManagedBy: "modflow",
