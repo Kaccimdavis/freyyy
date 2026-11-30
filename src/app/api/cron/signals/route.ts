@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, systemState, users } from "@/db/schema";
@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 function authorized(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
-  const supplied = req.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const supplied = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (!secret || !supplied) return false;
   const a = Buffer.from(secret);
   const b = Buffer.from(supplied);
@@ -21,6 +21,101 @@ function authorized(req: NextRequest) {
 
 function countReason(rejected: Record<string, number>, reason: string) {
   rejected[reason] = (rejected[reason] ?? 0) + 1;
+}
+
+
+async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType<typeof fetchModFlowSignals>>) {
+  const trade = snapshot.active_trade;
+  if (!trade || typeof trade.entry_time_ms !== "number" || trade.entry_time_ms <= 0) return 0;
+  const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
+  if (!direction || typeof trade.entry_price !== "number") return 0;
+
+  const candidates = await db.select().from(signals).where(and(
+    eq(signals.userId, userId),
+    eq(signals.symbol, "XAUUSD"),
+    inArray(signals.status, ["PENDING", "ACTIVE"]),
+  )).orderBy(signals.publishedAt);
+  const matched = candidates.find((row) =>
+    row.direction === direction &&
+    Math.abs(row.publishedAt.getTime() - trade.entry_time_ms!) <= 120_000 &&
+    Math.abs(row.entryPrice - trade.entry_price!) <= 0.1
+  );
+  if (!matched) return 0;
+
+  let updated = 0;
+  const phase = String(trade.phase ?? "");
+  const targetStatus = phase === "closed"
+    ? "CLOSED"
+    : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+
+  if (targetStatus && matched.status !== targetStatus) {
+    await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(signals)
+        .where(and(eq(signals.id, matched.id), eq(signals.userId, userId))).for("update");
+      if (!current || current.status === targetStatus) return;
+      await tx.update(signals).set({
+        status: targetStatus,
+        closedAt: targetStatus === "CLOSED" ? new Date() : null,
+      }).where(eq(signals.id, matched.id));
+      await tx.insert(signalEvents).values({
+        signalId: matched.id,
+        eventType: targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
+        previousStatus: current.status,
+        newStatus: targetStatus,
+        observedPrice: trade.entry_price as number,
+        note: targetStatus === "CLOSED"
+          ? `ModFlow closed the trade. ${String(trade.notes ?? "")}`.trim()
+          : "ModFlow confirmed the entry and now owns all trade management.",
+      });
+    });
+    updated++;
+  }
+
+  const lifecycleEvents = snapshot.signals.filter((event) =>
+    ["break_even", "trail", "exit_warning", "exit"].includes(event.action) &&
+    event.active_trade &&
+    typeof event.active_trade.entry_time_ms === "number" &&
+    Math.abs(Number(event.active_trade.entry_time_ms) - trade.entry_time_ms!) <= 120_000
+  );
+  for (const event of lifecycleEvents) {
+    const eventType = `MODFLOW_${event.action.toUpperCase()}`;
+    const stop = Number(event.active_trade?.stop_loss);
+    const note = [
+      event.notes || `ModFlow lifecycle event: ${event.action}.`,
+      Number.isFinite(stop) && stop > 0 ? `ModFlow-managed stop: ${stop.toFixed(2)}.` : "",
+      `Event timestamp: ${event.timestamp_ms}.`,
+    ].filter(Boolean).join(" ");
+    await db.transaction(async (tx) => {
+      const [existing] = await tx.select({ id: signalEvents.id }).from(signalEvents).where(and(
+        eq(signalEvents.signalId, matched.id),
+        eq(signalEvents.eventType, eventType),
+        eq(signalEvents.note, note),
+      )).limit(1);
+      if (existing) return;
+      const [owner] = await tx.select({ prefs: users.notificationPrefs })
+        .from(users).where(eq(users.id, userId)).limit(1);
+      await tx.insert(signalEvents).values({
+        signalId: matched.id,
+        eventType,
+        previousStatus: matched.status,
+        newStatus: targetStatus ?? matched.status,
+        observedPrice: event.signals[0]?.price_level ?? null,
+        note,
+      });
+      const category = event.action === "exit_warning" || event.action === "exit" ? "INVALIDATION" : "SL_TP";
+      const enabled = category === "INVALIDATION" ? owner?.prefs.invalidations : owner?.prefs.slTpHits;
+      if (enabled) await tx.insert(alerts).values({
+        userId,
+        category,
+        severity: event.action === "exit" || event.action === "exit_warning" ? "WARNING" : "INFO",
+        symbol: "XAUUSD",
+        title: `ModFlow · ${event.action.replaceAll("_", " ")}`,
+        message: note,
+      });
+    });
+    updated++;
+  }
+  return updated;
 }
 
 export async function GET(req: NextRequest) {
@@ -68,6 +163,8 @@ export async function GET(req: NextRequest) {
           countReason(rejected, master?.emergencyStopped ? "EMERGENCY_STOP" : "MONITORING_DISABLED");
           continue;
         }
+
+        await syncModFlowLifecycle(user.id, snapshot);
 
         for (const event of freshEvents) {
           const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
