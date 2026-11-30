@@ -34,7 +34,11 @@ export async function GET() {
       fetchOrderBook("XAUUSD"),
       fetchEconomicCalendar(),
       db.select().from(signals)
-        .where(and(eq(signals.userId, user.id), inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"])))
+        .where(and(
+          eq(signals.userId, user.id),
+          eq(signals.strategyName, "ModFlow Order Flow"),
+          inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"]),
+        ))
         .orderBy(desc(signals.publishedAt))
         .limit(5),
       db.select().from(alerts).where(eq(alerts.userId, user.id))
