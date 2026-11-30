@@ -243,11 +243,46 @@ export function AiAnalystView({ timezone, onNavigate, navigation }: { timezone: 
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-[16px] font-semibold">Top-down analysis</h2><p className="mt-0.5 text-[12px] text-ink-secondary">Direction, structure and entry context.</p></div><Button variant="primary" onClick={() => void run()} disabled={locked}>{busy ? "Analyzing…" : "Run analysis"}</Button></div>
         <label className="flex flex-wrap items-center gap-3 text-[12px] text-ink-secondary">Minimum confidence <input min={50} max={85} type="range" value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} className="freyr-range min-w-16 flex-1" /><span className="tabular-nums">{threshold}%</span></label>
         {runError && <ErrorBanner message={runError} />}{notice && <p role="status" className="text-[12px] text-ink-secondary">{notice}</p>}
-        {analysis && <div className="space-y-3.5 border-t border-ink/[0.08] pt-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2"><DirectionBadge direction={analysis.direction} /><DataStatusBadge status={analysis.dataStatus} /></div>
-          <p className="text-[13px] leading-relaxed text-ink-secondary">{analysis.setupExplanation}</p>
-          {analysis.direction !== "NEUTRAL" && analysis.entryPrice > 0 && <PricePlan result={analysis} symbol={symbol} />}
-          <details className="freyr-inset p-3 text-[12px] text-ink-secondary"><summary className="cursor-pointer font-medium text-ink">Evidence and invalidation</summary><p className="mt-2">{analysis.entryConditions}</p><ul className="mt-2 list-disc space-y-1.5 pl-4">{[...analysis.supportingEvidence, ...analysis.invalidationConditions].map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul></details>
+        {analysis && <div className="space-y-5 border-t border-ink/[0.08] pt-4">
+          <div className="flex items-center gap-3">
+            <div className={cn("grid size-14 shrink-0 place-items-center rounded-2xl text-[22px] font-bold", analysis.direction === "BULLISH" ? "bg-bull/15 text-bull" : analysis.direction === "BEARISH" ? "bg-bear/15 text-bear" : "bg-ink/10 text-ink-secondary")}>{analysis.confidenceScore >= 80 ? "A" : analysis.confidenceScore >= 70 ? "B" : "C"}{analysis.confidenceScore >= 90 ? "+" : analysis.confidenceScore >= 80 ? "−" : ""}</div>
+            <div className="min-w-0 flex-1"><p className="text-[14px] font-semibold text-ink">{analysis.direction === "NEUTRAL" ? "No directional setup" : `${analysis.direction === "BULLISH" ? "Bullish" : "Bearish"} continuation`} · {shortMarket(symbol)}</p><p className="text-[12px] leading-relaxed text-ink-secondary">{analysis.briefing}</p></div>
+            <DirectionBadge direction={analysis.direction} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="freyr-label">Top-down · by timeframe</span><DataStatusBadge status={analysis.dataStatus} /></div>
+          <div className="freyr-panel divide-y divide-ink/[0.07] overflow-hidden">
+            {[
+              { label: "1H", bias: analysis.h1Bias, detail: `Higher-timeframe trend is ${analysis.h1Bias.toLowerCase()}.` },
+              { label: "15M", bias: analysis.m15Structure, detail: `Market structure is ${analysis.m15Structure.toLowerCase()} — the main setup context.` },
+              { label: "5M", bias: analysis.m5Execution, detail: `Execution momentum is ${analysis.m5Execution.toLowerCase()}.` },
+            ].map((item) => <div key={item.label} className="space-y-1.5 p-3.5"><div className="flex items-center justify-between gap-2"><span className="text-[13px] font-semibold text-ink">{item.label}</span><Chip>{item.bias}</Chip></div><p className="text-[12px] leading-relaxed text-ink-secondary">{item.detail}</p></div>)}
+          </div>
+          <div className="space-y-2">
+            <SectionLabel>Order-flow engine</SectionLabel>
+            <div className="freyr-panel divide-y divide-ink/[0.07] overflow-hidden">
+              {analysis.engineBreakdown.map((engine) => <div key={engine.engine} className="space-y-1.5 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[13px] font-semibold text-ink">{engine.engine}</span><Chip>{engine.bias} · {engine.weight}%</Chip></div>
+                <p className="text-[12px] leading-relaxed text-ink-secondary">{engine.summary}</p>
+                {engine.evidence.length > 0 && <ul className="list-disc space-y-1 pl-4 text-[11.5px] leading-relaxed text-ink-secondary">{engine.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+              </div>)}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <SectionLabel>Trade levels · {analysis.direction === "NEUTRAL" ? "no confirmed direction" : analysis.direction}</SectionLabel>
+            {analysis.direction !== "NEUTRAL" && analysis.entryPrice > 0 ? <div className={cn("freyr-panel grid grid-cols-3 gap-2 border p-3", analysis.direction === "BULLISH" ? "border-bull/25" : "border-bear/25")}>
+              {[["ENTRY", analysis.entryPrice, "text-ink"], ["STOP LOSS", analysis.stopLoss, "text-bear"], ["TAKE PROFIT", analysis.takeProfit, "text-bull"]].map(([label, price, tone]) => <div key={String(label)} className="min-w-0"><SectionLabel>{String(label)}</SectionLabel><p className={cn("mt-1 break-words text-[13px] font-semibold tabular-nums", String(tone))}>{formatPrice(Number(price), priceDecimals(symbol))}</p></div>)}
+              <p className="col-span-3 text-[11px] text-ink-secondary">Risk/reward: 1:{analysis.riskReward.toFixed(2)} · {analysis.confidenceScore}% confidence · {analysis.confirmationsCount} confirmations</p>
+            </div> : <p className="freyr-inset p-3 text-[12px] text-ink-secondary">No executable entry, stop-loss or take-profit is confirmed. Wait for a directional trigger.</p>}
+          </div>
+          {analysis.keyLevels.length > 0 && <div className="space-y-2"><SectionLabel>Key levels</SectionLabel><div className="grid grid-cols-2 gap-2">{analysis.keyLevels.map((level, index) => <div key={index} className="freyr-inset flex items-center justify-between gap-2 p-2.5"><span className="min-w-0 text-[11px] text-ink-secondary">{level.label}</span><span className="shrink-0 text-[12px] font-semibold tabular-nums text-ink">{formatPrice(level.price, priceDecimals(symbol))}</span></div>)}</div></div>}
+          {analysis.liquidityTargets.length > 0 && <div className="space-y-2"><SectionLabel>Liquidity targets</SectionLabel><div className="freyr-panel divide-y divide-ink/[0.07] overflow-hidden">{analysis.liquidityTargets.map((level, index) => <div key={index} className="flex items-center justify-between gap-3 p-3"><span className="text-[12px] text-ink-secondary">{level.label} · {level.side}</span><span className="text-[12px] font-semibold tabular-nums text-ink">{formatPrice(level.price, priceDecimals(symbol))}</span></div>)}</div></div>}
+          <div className="freyr-panel divide-y divide-ink/[0.07] overflow-hidden">
+            <div className="grid grid-cols-[minmax(82px,0.75fr)_minmax(0,2fr)] gap-3 p-3.5"><span className="text-[11px] uppercase tracking-wider text-ink-secondary">Plan</span><p className="text-[12.5px] leading-relaxed text-ink">{analysis.entryConditions}</p></div>
+            <div className="grid grid-cols-[minmax(82px,0.75fr)_minmax(0,2fr)] gap-3 p-3.5"><span className="text-[11px] uppercase tracking-wider text-ink-secondary">Invalidation</span><ul className="space-y-1.5 text-[12.5px] leading-relaxed text-ink">{analysis.invalidationConditions.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
+            <div className="grid grid-cols-[minmax(82px,0.75fr)_minmax(0,2fr)] gap-3 p-3.5"><span className="text-[11px] uppercase tracking-wider text-ink-secondary">Risk</span><p className="text-[12.5px] leading-relaxed text-ink">Educational scenario only. Risk/reward is {analysis.riskReward > 0 ? `1:${analysis.riskReward.toFixed(2)}` : "not established"}; size positions according to your own risk limits.</p></div>
+          </div>
+          <div className="space-y-2"><SectionLabel>Scenario probabilities</SectionLabel>{analysis.scenarios.map((scenario, index) => <div key={index} className="freyr-inset space-y-1.5 p-3"><div className="flex items-center justify-between gap-2"><span className="text-[12.5px] font-semibold text-ink">{scenario.title}</span><Chip>{scenario.probability}%</Chip></div><p className="text-[11.5px] leading-relaxed text-ink-secondary">Trigger: {scenario.trigger}</p><p className="text-[11.5px] leading-relaxed text-ink-secondary">Target: {scenario.target}</p><p className="text-[11.5px] leading-relaxed text-ink-secondary">Invalidation: {scenario.invalidation}</p></div>)}</div>
+          <p className="text-center text-[11.5px] leading-relaxed text-ink-secondary">AI market analysis for education — not financial advice. Always manage your own risk.</p>
           {analysis.setupState === "VALID" && (published ? <Button variant="secondary" onClick={() => onNavigate("signals")}>Open Signals</Button> : <Button variant="secondary" onClick={() => void publish()} disabled={locked}>Evaluate and publish signal</Button>)}
         </div>}
       </section>
