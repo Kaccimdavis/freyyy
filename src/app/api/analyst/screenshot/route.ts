@@ -138,16 +138,30 @@ export async function POST(req: NextRequest) {
     const deltaDescription = flow.validationNotes.some((note) => note.includes("exchange aggressor-side")) ? "Delta and CVD use exchange aggressor-side buy/sell volume from hosted ModFlow." : "Delta and CVD are estimates from candle volume and close location, not exchange aggressor-side measurements.";
     const visionDescription = visionWarning ?? "OpenAI Vision was used only to read chart labels; it did not calculate market direction or trading levels.";
     const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). ${deltaDescription} ${visionDescription} ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
+    const liquidity = {
+      trend: structure.trend,
+      structureBias: structure.structureBias,
+      lastStructureEvent: structure.lastStructureEvent,
+      levels: structure.levels.slice(0, 8),
+      events: structure.events.slice(-8),
+      zones: structure.zones.slice(0, 6),
+      sessions: structure.sessions,
+      pdh: structure.pdh, pdl: structure.pdl, pwh: structure.pwh, pwl: structure.pwl,
+      nearestBsl: structure.nearestBsl, nearestSsl: structure.nearestSsl,
+    };
     let saved = null;
     if (isAuthenticated) {
       [saved] = await db.insert(aiAnalyses).values({ userId: user.id, symbol: market.symbol, timeframes: [input.timeframe], currentPrice: last.close,
         direction: snapshot.bias === "UNAVAILABLE" ? "NEUTRAL" : snapshot.bias, setupState: "REVIEW", setupExplanation: explanation,
-        engineBreakdown: [], supportingEvidence: [structure.structureBias], keyLevels: [], liquidityTargets: [], entryConditions: "This is an order-flow review, not a signal.",
+        engineBreakdown: [], supportingEvidence: [structure.structureBias, ...structure.events.slice(-8).map((event) => event.detail), ...flow.validationNotes.slice(0, 6)],
+        keyLevels: structure.levels.slice(0, 12).map((level) => ({ label: level.label, price: level.price, kind: level.kind })),
+        liquidityTargets: structure.levels.filter((level) => level.kind === "BSL" || level.kind === "SSL").slice(0, 8).map((level) => ({ label: level.label, price: level.price, side: level.side })),
+        entryConditions: "This is an order-flow and liquidity review, not a published signal.",
         entryPrice: 0, stopLoss: 0, takeProfit: 0, riskReward: 0, confidenceScore: 0, confidenceThreshold: 0,
         invalidationConditions: [], scenarios: [], dataSource: snapshot.source, dataStatus: "LIVE", chartScreenshot: clean, chartSnapshot: snapshot,
       }).returning({ id: aiAnalyses.id });
     }
-    return NextResponse.json({ snapshot, market: market.symbol, explanation, saved }, { status: saved ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ snapshot, liquidity, market: market.symbol, explanation, saved }, { status: saved ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error("Chart review failed:", err);
     return NextResponse.json({ error: "Couldn’t review the chart right now." }, { status: 500 });
