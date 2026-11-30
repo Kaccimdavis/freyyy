@@ -1,41 +1,30 @@
-import { NextRequest, NextResponse } from "next/server";
-import { fetchCandles, fetchOrderBook, getInstrument, type Timeframe } from "@/lib/market-data";
-import { runModFlowAnalysis } from "@/lib/engines/modflow";
+import { NextResponse } from "next/server";
+import { getActiveUser } from "@/lib/auth";
+import { fetchModFlowSignals } from "@/lib/modflow-client";
 
 export const dynamic = "force-dynamic";
 
-const VALID_TF: Timeframe[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
-
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
-    const { searchParams } = new URL(req.url);
-    const symbol = (searchParams.get("symbol") ?? "XAUUSD").toUpperCase();
-    const rawTf = (searchParams.get("tf") ?? "15m") as Timeframe;
-    const timeframe: Timeframe = VALID_TF.includes(rawTf) ? rawTf : "15m";
-    const inst = getInstrument(symbol);
-
-    const [candleRes, orderBook] = await Promise.all([
-      fetchCandles(inst.symbol, timeframe),
-      fetchOrderBook(inst.symbol),
-    ]);
-
-    const analysis = runModFlowAnalysis({
-      symbol: inst.symbol,
-      timeframe,
-      candles: candleRes.candles,
-      candleStatus: candleRes.status,
-      candleSource: candleRes.source,
-      orderBook,
-    });
-
+    await getActiveUser();
+    const snapshot = await fetchModFlowSignals();
     return NextResponse.json({
-      instrument: inst,
-      candles: candleRes.candles.slice(-96),
-      analysis,
-      cacheAgeSec: candleRes.cacheAgeSec,
-    });
-  } catch (err) {
-    console.error("ModFlow API error:", err);
-    return NextResponse.json({ error: "ModFlow engine failed to compute analysis" }, { status: 500 });
+      engine: snapshot.engine,
+      status: "LIVE",
+      symbol: snapshot.symbol,
+      source: snapshot.source,
+      webhookConfigured: snapshot.webhook_configured,
+      observedAt: new Date(snapshot.observed_at).toISOString(),
+      dataAgeMs: snapshot.data_age_ms,
+      activeTrade: snapshot.active_trade,
+      signals: snapshot.signals,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("Hosted ModFlow status unavailable:", error);
+    return NextResponse.json({
+      engine: "modflow",
+      status: "UNAVAILABLE",
+      error: "ModFlow is offline, unconfigured, or returning stale market data. Signal publication is blocked.",
+    }, { status: 503 });
   }
 }

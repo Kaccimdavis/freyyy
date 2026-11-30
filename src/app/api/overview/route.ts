@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { alerts, journalEntries, riskConfigs, signals } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
 import {
-  computeAtr,
-  classifyVolatility,
   fetchAllQuotes,
   fetchCandles,
   fetchEconomicCalendar,
@@ -13,98 +11,69 @@ import {
   getActiveSessions,
   getFeedHealth,
 } from "@/lib/market-data";
-import { runModFlowAnalysis } from "@/lib/engines/modflow";
-import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
-import { runMultiEngineAnalysis } from "@/lib/engines/ai-analyst";
-import { expireDueSignals, signalResponse, workspaceOpen } from "@/lib/signal-cooldown";
+import { fetchModFlowSignals } from "@/lib/modflow-client";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     const { user } = await getActiveUser();
-    await expireDueSignals(user.id);
-
     const [
       quotesRes,
       goldM15,
-      goldH1,
-      goldD1,
       goldBook,
       calendarRes,
       activeSignals,
       recentAlerts,
       riskRows,
       journals,
+      modflowSnapshot,
     ] = await Promise.all([
       fetchAllQuotes(),
       fetchCandles("XAUUSD", "15m"),
-      fetchCandles("XAUUSD", "1h"),
-      fetchCandles("XAUUSD", "1d"),
       fetchOrderBook("XAUUSD"),
       fetchEconomicCalendar(),
-      db
-        .select()
-        .from(signals)
-        .where(workspaceOpen(user.id))
+      db.select().from(signals)
+        .where(and(
+          eq(signals.userId, user.id),
+          eq(signals.strategyName, "ModFlow Order Flow"),
+          inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"]),
+        ))
         .orderBy(desc(signals.publishedAt))
-        .limit(1),
-      db
-        .select()
-        .from(alerts)
-        .where(eq(alerts.userId, user.id))
-        .orderBy(desc(alerts.createdAt))
-        .limit(8),
+        .limit(5),
+      db.select().from(alerts).where(eq(alerts.userId, user.id))
+        .orderBy(desc(alerts.createdAt)).limit(8),
       db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1),
-      db
-        .select()
-        .from(journalEntries)
-        .where(eq(journalEntries.userId, user.id))
-        .orderBy(desc(journalEntries.tradedAt))
-        .limit(50),
+      db.select().from(journalEntries).where(eq(journalEntries.userId, user.id))
+        .orderBy(desc(journalEntries.tradedAt)).limit(50),
+      fetchModFlowSignals().catch((error) => {
+        console.error("ModFlow overview unavailable:", error);
+        return null;
+      }),
     ]);
 
     const goldQuote = quotesRes.quotes.find((q) => q.symbol === "XAUUSD") ?? quotesRes.quotes[0];
-    const modflow = runModFlowAnalysis({
-      symbol: "XAUUSD",
-      timeframe: "15m",
-      candles: goldM15.candles,
-      candleStatus: goldM15.status,
-      candleSource: goldM15.source,
-      orderBook: goldBook,
-    });
-    const liquidity = analyzeLiquidityAndStructure({
-      symbol: "XAUUSD",
-      timeframe: "15m",
-      candles: goldM15.candles,
-      dailyCandles: goldD1.candles,
-      hourlyCandles: goldH1.candles,
-    });
-    const aiBrief = await runMultiEngineAnalysis({
-      symbol: "XAUUSD",
-      confidenceThreshold: 62,
-      minRiskReward: riskRows[0]?.minRiskReward ?? 2.0,
-    });
+    const latestModFlowEvent = modflowSnapshot?.signals.filter((event) => event.action === "enter").at(-1) ?? null;
+    const activeTrade = modflowSnapshot?.active_trade ?? null;
+    const aiDirection = String(activeTrade?.direction ?? latestModFlowEvent?.direction ?? "neutral").toUpperCase();
+    const aiEntry = Number(activeTrade?.entry_price ?? latestModFlowEvent?.entry_price ?? 0);
+    const aiStop = Number(activeTrade?.stop_loss ?? latestModFlowEvent?.suggested_sl ?? 0);
+    const aiTarget = Number(activeTrade?.take_profit ?? latestModFlowEvent?.suggested_tp ?? 0);
+    const aiConfidence = Number(latestModFlowEvent?.composite_score ?? 0);
 
-    const atr15 = computeAtr(goldM15.candles, 14);
-    const vol = classifyVolatility(atr15, goldQuote?.price ?? modflow.currentPrice);
-    const sessions = getActiveSessions();
-
-    // Upcoming high-impact / gold-sensitive economic events (next upcoming first)
     const now = Date.now();
     const upcomingEvents = calendarRes.events
-      .filter((e) => e.timestamp >= now - 30 * 60_000 && (e.impact === "High" || (e.isGoldSensitive && e.impact === "Medium")))
+      .filter((event) => event.timestamp >= now - 30 * 60_000 && (event.impact === "High" || (event.isGoldSensitive && event.impact === "Medium")))
       .slice(0, 6);
 
-    // Real trading stats derived directly from journalEntries
     const totalTrades = journals.length;
-    const wins = journals.filter((j) => j.outcome === "WIN");
-    const losses = journals.filter((j) => j.outcome === "LOSS");
+    const wins = journals.filter((entry) => entry.outcome === "WIN");
+    const losses = journals.filter((entry) => entry.outcome === "LOSS");
     const winRate = totalTrades > 0 ? Number(((wins.length / totalTrades) * 100).toFixed(1)) : 0;
-    const netPnl = Number(journals.reduce((a, b) => a + b.pnlAmount, 0).toFixed(2));
+    const netPnl = Number(journals.reduce((sum, entry) => sum + entry.pnlAmount, 0).toFixed(2));
     const todayIso = new Date().toISOString().slice(0, 10);
-    const todayEntries = journals.filter((j) => new Date(j.tradedAt).toISOString().slice(0, 10) === todayIso);
-    const todayPnl = Number(todayEntries.reduce((a, b) => a + b.pnlAmount, 0).toFixed(2));
+    const todayEntries = journals.filter((entry) => new Date(entry.tradedAt).toISOString().slice(0, 10) === todayIso);
+    const todayPnl = Number(todayEntries.reduce((sum, entry) => sum + entry.pnlAmount, 0).toFixed(2));
 
     const risk = riskRows[0] ?? null;
     const liveBalance = risk?.accountBalance ?? user.accountBalance;
@@ -117,69 +86,55 @@ export async function GET() {
         candles: goldM15.candles.slice(-80),
         candlesStatus: goldM15.status,
         candlesSource: goldM15.source,
-        atr15: atr15 !== null ? Number(atr15.toFixed(2)) : null,
-        volatilityPct: vol.pct !== null ? Number(vol.pct.toFixed(3)) : null,
-        volatilityState: vol.state,
         spread: goldBook.spread,
         spreadBps: Number(goldBook.spreadBps.toFixed(2)),
         bookStatus: goldBook.status,
       },
-      ticker: quotesRes.quotes.filter((q) =>
-        ["XAUUSD", "DXY", "EURUSD", "US500", "NAS100", "BTCUSD"].includes(q.symbol)
+      ticker: quotesRes.quotes.filter((quote) =>
+        ["XAUUSD", "DXY", "EURUSD", "US500", "NAS100", "BTCUSD"].includes(quote.symbol)
       ),
-      sessions,
+      sessions: getActiveSessions(),
       ai: {
-        direction: aiBrief.direction,
-        setupState: aiBrief.setupState,
-        confidenceScore: aiBrief.confidenceScore,
-        briefing: aiBrief.briefing,
-        setupExplanation: aiBrief.setupExplanation,
-        h1Bias: aiBrief.h1Bias,
-        m15Structure: aiBrief.m15Structure,
-        m5Execution: aiBrief.m5Execution,
-        confirmationsCount: aiBrief.confirmationsCount,
-        entryPrice: aiBrief.entryPrice,
-        stopLoss: aiBrief.stopLoss,
-        takeProfit: aiBrief.takeProfit,
-        riskReward: aiBrief.riskReward,
-        dataStatus: aiBrief.dataStatus,
+        direction: aiDirection,
+        setupState: activeTrade && ["position_open", "break_even", "trailing"].includes(String(activeTrade.phase)) ? "VALID" : "WATCHLIST",
+        confidenceScore: aiConfidence,
+        briefing: latestModFlowEvent?.notes ?? "ModFlow is scanning for qualified gold setups.",
+        setupExplanation: latestModFlowEvent?.notes ?? "No new ModFlow decision is available.",
+        h1Bias: "MODFLOW",
+        m15Structure: "MODFLOW",
+        m5Execution: "MODFLOW",
+        confirmationsCount: latestModFlowEvent?.signals.length ?? 0,
+        entryPrice: aiEntry,
+        stopLoss: aiStop,
+        takeProfit: aiTarget,
+        riskReward: Number(activeTrade?.rr_ratio ?? latestModFlowEvent?.risk_reward ?? 0),
+        dataStatus: modflowSnapshot ? "LIVE" : "UNAVAILABLE",
       },
       modflow: {
-        bias: modflow.summary.bias,
-        setupConfirmation: modflow.summary.setupConfirmation,
-        confirmationText: modflow.summary.confirmationText,
-        sessionDelta: modflow.summary.sessionDelta,
-        cvdSlope: modflow.summary.cvdSlope,
-        cvdDivergence: modflow.summary.cvdDivergence,
-        bidPressurePct: modflow.summary.bidPressurePct,
-        askPressurePct: modflow.summary.askPressurePct,
-        aggressiveBuyPct: modflow.summary.aggressiveBuyPct,
-        aggressiveSellPct: modflow.summary.aggressiveSellPct,
-        institutionalScore: modflow.summary.institutionalScore,
-        institutionalActivity: modflow.summary.institutionalActivity,
-        poc: modflow.volumeProfile.poc,
-        vah: modflow.volumeProfile.vah,
-        val: modflow.volumeProfile.val,
-        absorptionCount: modflow.summary.absorptionCount,
-        exhaustionCount: modflow.summary.exhaustionCount,
-        status: modflow.status,
-        orderBookStatus: modflow.orderBookStatus,
+        status: modflowSnapshot ? "LIVE" : "UNAVAILABLE",
+        bias: aiDirection,
+        setupConfirmation: latestModFlowEvent?.action ?? "NEUTRAL",
+        confirmationText: latestModFlowEvent?.notes ?? "ModFlow service unavailable or no decisions recorded.",
+        currentTrade: activeTrade,
+        recentEvents: modflowSnapshot?.signals ?? [],
+        dataAgeMs: modflowSnapshot?.data_age_ms ?? null,
+        source: modflowSnapshot?.source ?? null,
       },
       liquidity: {
-        trend: liquidity.trend,
-        condition: liquidity.liquidityCondition,
-        structureBias: liquidity.structureBias,
-        nearestBsl: liquidity.nearestBsl,
-        nearestSsl: liquidity.nearestSsl,
-        pdh: liquidity.pdh,
-        pdl: liquidity.pdl,
-        sessions: liquidity.sessions,
-        lastEvent: liquidity.lastStructureEvent,
-        counts: liquidity.counts,
-        keyLevels: liquidity.levels.slice(0, 8),
-        zones: liquidity.zones.slice(0, 6),
+        trend: "Managed by ModFlow",
+        condition: "Managed by ModFlow",
+        structureBias: "Managed by ModFlow",
+        nearestBsl: null,
+        nearestSsl: null,
+        pdh: null,
+        pdl: null,
+        sessions: [],
+        lastEvent: null,
+        counts: { bullish: 0, bearish: 0 },
+        keyLevels: [],
+        zones: [],
       },
-      signals: activeSignals.map(signalResponse),
+      signals: activeSignals,
       calendar: {
         events: upcomingEvents,
         status: calendarRes.status,
@@ -211,9 +166,6 @@ export async function GET() {
     });
   } catch (err) {
     console.error("Overview API error:", err);
-    return NextResponse.json(
-      { error: "Unable to load command center overview" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Unable to load command center overview" }, { status: 500 });
   }
 }

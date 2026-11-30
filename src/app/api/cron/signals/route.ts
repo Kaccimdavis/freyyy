@@ -1,14 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
-import { alerts, riskConfigs, signalEvents, signals, systemState, users } from "@/db/schema";
-import { runMultiEngineAnalysis } from "@/lib/engines/ai-analyst";
-import { SIGNAL_MIN_CONFIDENCE, meetsMinimumRiskReward, validSignalLevels } from "@/lib/signal-policy";
-import { readSignalGate, signalResponse, withSignalWorkspace } from "@/lib/signal-cooldown";
-import { getActiveSessions } from "@/lib/market-data";
-import { isMarketWeekendClosed } from "@/lib/market-schedule";
+import { alerts, signalEvents, signals, users } from "@/db/schema";
+import { fetchModFlowSignals } from "@/lib/modflow-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,30 +19,160 @@ function authorized(req: NextRequest) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function isSessionOpen(now: Date) {
-  return getActiveSessions(now.getTime()).sessions.some((session) =>
-    session.active && (session.code === "LDN" || session.code === "NY")
-  );
+function countReason(rejected: Record<string, number>, reason: string) {
+  rejected[reason] = (rejected[reason] ?? 0) + 1;
+}
+
+
+async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType<typeof fetchModFlowSignals>>) {
+  const candidates = await db.select().from(signals).where(and(
+    eq(signals.userId, userId),
+    eq(signals.symbol, "XAUUSD"),
+    eq(signals.strategyName, "ModFlow Orderflow"),
+    inArray(signals.status, ["PENDING", "ACTIVE"]),
+  )).orderBy(signals.publishedAt);
+  if (!candidates.length) return 0;
+
+  const statusById = new Map(candidates.map((row) => [row.id, row.status]));
+  let updated = 0;
+
+  const matchTrade = (trade: Record<string, unknown> | null | undefined) => {
+    if (!trade) return undefined;
+    const entryTime = Number(trade.entry_time_ms);
+    const entryPrice = Number(trade.entry_price);
+    const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
+    if (!direction || !Number.isFinite(entryTime) || entryTime <= 0 || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
+    return candidates.find((row) =>
+      row.direction === direction &&
+      Math.abs(row.publishedAt.getTime() - entryTime) <= 120_000 &&
+      Math.abs(row.entryPrice - entryPrice) <= 0.1
+    );
+  };
+
+  const applyTradePhase = async (trade: Record<string, unknown> | null | undefined, eventNote?: string) => {
+    const matched = matchTrade(trade);
+    if (!matched) return;
+    const phase = String(trade?.phase ?? "");
+    const tradeNote = String(eventNote ?? trade?.notes ?? "");
+    const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
+      ? "TP_HIT"
+      : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
+        ? "SL_HIT"
+        : phase === "closed" ? "CLOSED"
+          : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+    if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
+
+    await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(signals)
+        .where(and(eq(signals.id, matched.id), eq(signals.userId, userId))).for("update");
+      if (!current || current.status === targetStatus) return;
+      await tx.update(signals).set({
+        status: targetStatus,
+        closedAt: ["CLOSED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
+      }).where(eq(signals.id, matched.id));
+      await tx.insert(signalEvents).values({
+        signalId: matched.id,
+        eventType: targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
+        previousStatus: current.status,
+        newStatus: targetStatus,
+        observedPrice: Number(trade?.entry_price) || null,
+        note: targetStatus === "CLOSED"
+          ? ("ModFlow closed the trade. " + String(trade?.notes ?? "")).trim()
+          : "ModFlow confirmed the entry and now owns all trade management.",
+      });
+    });
+    statusById.set(matched.id, targetStatus);
+    updated++;
+  };
+
+  // Persisted event snapshots make lifecycle recovery work even after a ModFlow restart.
+  for (const event of snapshot.signals) {
+    await applyTradePhase(event.active_trade, event.notes);
+    if (!["break_even", "trail", "exit_warning", "exit", "milestone"].includes(event.action)) continue;
+    const trade = event.active_trade;
+    const matched = matchTrade(trade);
+    if (!matched) continue;
+    const eventType = "MODFLOW_" + event.action.toUpperCase();
+    const stop = Number(trade?.stop_loss);
+    const note = [
+      event.notes || ("ModFlow lifecycle event: " + event.action + "."),
+      Number.isFinite(stop) && stop > 0 ? "ModFlow-managed stop: " + stop.toFixed(2) + "." : "",
+      "Event timestamp: " + event.timestamp_ms + ".",
+    ].filter(Boolean).join(" ");
+    await db.transaction(async (tx) => {
+      const [existing] = await tx.select({ id: signalEvents.id }).from(signalEvents).where(and(
+        eq(signalEvents.signalId, matched.id),
+        eq(signalEvents.eventType, eventType),
+        eq(signalEvents.note, note),
+      )).limit(1);
+      if (existing) return;
+      const [owner] = await tx.select({ prefs: users.notificationPrefs })
+        .from(users).where(eq(users.id, userId)).limit(1);
+      await tx.insert(signalEvents).values({
+        signalId: matched.id,
+        eventType,
+        previousStatus: statusById.get(matched.id) ?? matched.status,
+        newStatus: statusById.get(matched.id) ?? matched.status,
+        observedPrice: event.signals[0]?.price_level ?? (typeof event.observed_price === "number" ? event.observed_price : null),
+        note,
+      });
+      const hardLevelExit = event.action === "exit" &&
+        (String(event.notes).startsWith("STOP_LOSS_HIT") ||
+         String(event.notes).startsWith("TAKE_PROFIT_HIT") ||
+         String(event.notes).startsWith("MANAGED_STOP_HIT"));
+      const category = event.action === "milestone" ? "MILESTONE" :
+        event.action === "exit_warning" || (event.action === "exit" && !hardLevelExit) ? "INVALIDATION" : "SL_TP";
+      const enabled = category === "INVALIDATION" ? owner?.prefs.invalidations : owner?.prefs.slTpHits;
+      if (enabled) await tx.insert(alerts).values({
+        userId,
+        category,
+        severity: event.action === "exit_warning" || String(event.notes).startsWith("STOP_LOSS_HIT") ? "WARNING" : "INFO",
+        symbol: "XAUUSD",
+        title: "ModFlow · " + event.action.replaceAll("_", " "),
+        message: note,
+      });
+    });
+    updated++;
+  }
+
+  await applyTradePhase(snapshot.active_trade);
+  return updated;
 }
 
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
-  if (isMarketWeekendClosed("XAUUSD", now)) {
-    return NextResponse.json({ ok: true, skipped: "WEEKEND_CLOSED", scanned: 0, published: 0 });
-  }
-  if (!isSessionOpen(now)) {
-    return NextResponse.json({ ok: true, skipped: "OUTSIDE_LONDON_NEW_YORK", scanned: 0, published: 0 });
-  }
-
   const lock = await pool.connect();
   let acquired = false;
   try {
     const result = await lock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852964]);
     acquired = result.rows[0]?.locked === true;
-    if (!acquired) return NextResponse.json({ ok: true, skipped: "SCAN_ALREADY_RUNNING", scanned: 0, published: 0 });
+    if (!acquired) return NextResponse.json({ ok: false, skipped: "SCAN_ALREADY_RUNNING", scanned: 0, published: 0 }, { status: 503 });
+
+    // ModFlow is the only scanner and decision engine. An unavailable, stale, malformed,
+    // or unauthenticated response stops publication; Freyr never falls back to local analysis.
+    let snapshot;
+    try {
+      snapshot = await fetchModFlowSignals();
+    } catch (error) {
+      console.error("ModFlow signal scan unavailable; publication blocked:", error);
+      return NextResponse.json({ ok: false, error: "MODFLOW_UNAVAILABLE", published: 0 }, { status: 503 });
+    }
+
+    const eventMap = new Map<string, (typeof snapshot.signals)[number]>();
+    for (const event of [...snapshot.signals, ...snapshot.pending_events]) {
+      const key = event.event_id ?? `${event.timestamp_ms}:${event.action}:${event.direction}:${event.entry_price}`;
+      eventMap.set(key, event);
+    }
+    const allEvents = [...eventMap.values()].sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+    const lifecycleSnapshot = { ...snapshot, signals: allEvents };
+    const freshEvents = allEvents
+      .filter((event) => event.action === "enter")
+      .filter((event) => Number.isFinite(event.timestamp_ms) && event.timestamp_ms <= now.getTime() + 30_000 && now.getTime() - event.timestamp_ms <= 10 * 60_000)
+      .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+
     const owners = await db.select().from(users);
-    let scanned = 0;
+    let scanned = 1;
     let published = 0;
     let pushDelivered = 0;
     let pushFailed = 0;
@@ -57,102 +183,104 @@ export async function GET(req: NextRequest) {
         const queuedDelivery = await deliverPendingSignalPushes(user.id);
         pushDelivered += queuedDelivery.sent;
         pushFailed += queuedDelivery.failed;
-        const masterKey = `automation_master:${user.id}`;
-        const [masterRow] = await db.select().from(systemState).where(eq(systemState.key, masterKey)).limit(1);
-        const master = masterRow?.value as { masterEnabled?: boolean; emergencyStopped?: boolean } | undefined;
-        if (!master?.masterEnabled || master.emergencyStopped) {
-          rejected[master?.emergencyStopped ? "EMERGENCY_STOP" : "MONITORING_DISABLED"] = (rejected[master?.emergencyStopped ? "EMERGENCY_STOP" : "MONITORING_DISABLED"] ?? 0) + 1;
-          continue;
-        }
+        await syncModFlowLifecycle(user.id, lifecycleSnapshot);
 
-        const [risk] = await db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1);
-        const minRiskReward = Math.max(1.2, risk?.minRiskReward ?? 1.8);
-        const threshold = SIGNAL_MIN_CONFIDENCE;
-        const gate = await withSignalWorkspace(user.id, ({ tx, now: lockedNow }) => readSignalGate(tx, user.id, lockedNow));
-        if (gate.hasOpen) { rejected.OPEN_SIGNAL = (rejected.OPEN_SIGNAL ?? 0) + 1; continue; }
-        if (gate.remainingMs > 0) { rejected.COOLDOWN = (rejected.COOLDOWN ?? 0) + 1; continue; }
+        for (const event of freshEvents) {
+          const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
+          const entryPrice = event.entry_price;
+          const stopLoss = event.suggested_sl;
+          const takeProfit = event.suggested_tp;
+          const riskReward = event.risk_reward;
 
-        const analysis = await runMultiEngineAnalysis({
-          symbol: "XAUUSD",
-          confidenceThreshold: threshold,
-          minRiskReward,
-          footprintConfluences: user.chartPrefs?.footprintConfluences,
-        });
-        scanned++;
+          // Integrity checks only. Trade direction, levels, confidence, risk/reward and
+          // approval are calculated by ModFlow; Freyr does not recalculate or override them.
+          if (!direction || ![entryPrice, stopLoss, takeProfit, riskReward, event.composite_score].every(
+            (value) => typeof value === "number" && Number.isFinite(value) && value > 0
+          ) || !event.signals.length) {
+            countReason(rejected, "MALFORMED_MODFLOW_EVENT");
+            continue;
+          }
 
-        const verifiedEngineData = analysis.engineBreakdown.slice(0, 4).every((engine) =>
-          engine.dataStatus === "LIVE" || engine.dataStatus === "DELAYED"
-        );
-        if (!verifiedEngineData || (analysis.dataStatus !== "LIVE" && analysis.dataStatus !== "DELAYED")) {
-          rejected.UNVERIFIED_MARKET_DATA = (rejected.UNVERIFIED_MARKET_DATA ?? 0) + 1;
-          continue;
-        }
-        if (analysis.setupState !== "VALID" || analysis.direction === "NEUTRAL" || analysis.confirmationsCount < 2) {
-          const reason = analysis.setupState === "INVALID" ? "NO_DIRECTIONAL_CONFLUENCE" : "CONFIDENCE_RR_OR_NEWS_GATE";
-          rejected[reason] = (rejected[reason] ?? 0) + 1;
-          continue;
-        }
-        const direction = analysis.direction === "BULLISH" ? "BUY" : "SELL";
-        if (analysis.confidenceScore < SIGNAL_MIN_CONFIDENCE ||
-            !validSignalLevels(direction, analysis.entryPrice, analysis.stopLoss, analysis.takeProfit) ||
-            !meetsMinimumRiskReward(analysis.riskReward, minRiskReward)) {
-          rejected.FINAL_RISK_VALIDATION = (rejected.FINAL_RISK_VALIDATION ?? 0) + 1;
-          continue;
-        }
+          const fingerprint = `MODFLOW:XAUUSD:${event.timestamp_ms}:${direction}:${entryPrice.toFixed(2)}`;
+          const result = await db.transaction(async (tx) => {
+            const [owner] = await tx.select({ prefs: users.notificationPrefs })
+              .from(users).where(eq(users.id, user.id)).for("update");
+            if (!owner) return null;
+            const [existing] = await tx.select({ id: signals.id }).from(signals).where(and(
+              eq(signals.userId, user.id),
+              eq(signals.fingerprint, fingerprint),
+            )).limit(1);
+            if (existing) return null;
 
-        const result = await withSignalWorkspace(user.id, async ({ tx, now: publishAt, prefs }) => {
-          const latestGate = await readSignalGate(tx, user.id, publishAt);
-          if (latestGate.hasOpen || latestGate.remainingMs > 0) return null;
-          const [created] = await tx.insert(signals).values({
-            userId: user.id,
-            symbol: "XAUUSD",
-            direction,
-            timeframe: "15m",
-            entryPrice: analysis.entryPrice,
-            stopLoss: analysis.stopLoss,
-            takeProfit: analysis.takeProfit,
-            riskReward: analysis.riskReward,
-            confidence: analysis.confidenceScore,
-            strategyName: "FREYR autonomous confluence",
-            marketConditions: analysis.setupExplanation,
-            confirmations: analysis.supportingEvidence,
-            invalidationRule: analysis.invalidationConditions[0] ?? "A confirmed move beyond the stop invalidates this setup.",
-            dataSource: analysis.dataSource,
-            dataStatus: analysis.dataStatus,
-            status: "PENDING",
-            fingerprint: `XAUUSD:${direction}:15m:${Math.round(analysis.entryPrice)}`,
-            publishedAt: publishAt,
-          }).returning();
-          await tx.insert(signalEvents).values({
-            signalId: created.id,
-            eventType: "PUBLISHED",
-            newStatus: "PENDING",
-            observedPrice: analysis.currentPrice > 0 ? analysis.currentPrice : null,
-            note: "Autonomously published during London/New York after all publication gates passed. Original levels locked.",
+            const confirmations = event.signals.map((item) =>
+              `${String(item.signal_type).replaceAll("_", " ")} · ${Number(item.strength).toFixed(0)}% · ${Number(item.price_level).toFixed(2)}`
+            );
+            const [created] = await tx.insert(signals).values({
+              userId: user.id,
+              symbol: "XAUUSD",
+              direction,
+              timeframe: "1m",
+              entryPrice,
+              stopLoss,
+              takeProfit,
+              riskReward,
+              confidence: Math.round(event.composite_score),
+              strategyName: "ModFlow Orderflow",
+              marketConditions: event.notes || "Signal generated and managed by ModFlow.",
+              confirmations,
+              invalidationRule: "Signal lifecycle and invalidation are managed exclusively by ModFlow.",
+              dataSource: snapshot.source,
+              dataStatus: "LIVE",
+              status: "PENDING",
+              fingerprint,
+              publishedAt: new Date(event.timestamp_ms),
+            }).returning();
+
+            await tx.insert(signalEvents).values({
+              signalId: created.id,
+              eventType: "PUBLISHED",
+              newStatus: "PENDING",
+              observedPrice: entryPrice,
+              note: "Published from an authenticated ModFlow entry event. Freyr did not recalculate or approve trade levels.",
+            });
+
+            if (owner.prefs.newSignals) await tx.insert(alerts).values({
+              userId: user.id,
+              category: "SIGNAL",
+              severity: "INFO",
+              symbol: "XAUUSD",
+              title: `New XAUUSD ${direction.toLowerCase()} signal`,
+              message: "ModFlow generated a new gold signal. Open Signals to view its levels and evidence.",
+            });
+            return created;
           });
-          if (prefs.newSignals) await tx.insert(alerts).values({
-            userId: user.id,
-            category: "SIGNAL",
-            severity: "INFO",
-            symbol: "XAUUSD",
-            title: `New XAUUSD ${direction.toLowerCase()} signal`,
-            message: "Freyr autonomously published a verified setup. Open Signals to view the locked levels and evidence.",
-          });
-          return created;
-        });
-        if (result) {
-          published++;
-          const immediateDelivery = await deliverPendingSignalPushes(user.id);
-          pushDelivered += immediateDelivery.sent;
-          pushFailed += immediateDelivery.failed;
-        } else rejected.PUBLISH_GATE_CHANGED = (rejected.PUBLISH_GATE_CHANGED ?? 0) + 1;
+          if (result) {
+            published++;
+            const immediateDelivery = await deliverPendingSignalPushes(user.id);
+            pushDelivered += immediateDelivery.sent;
+            pushFailed += immediateDelivery.failed;
+          } else {
+            countReason(rejected, "DUPLICATE_MODFLOW_EVENT");
+          }
+        }
+        await syncModFlowLifecycle(user.id, snapshot);
       } catch (error) {
-        console.error("Autonomous signal scan failed for user", user.id, error);
-        rejected.USER_SCAN_ERROR = (rejected.USER_SCAN_ERROR ?? 0) + 1;
+        console.error("ModFlow signal delivery failed for user", user.id, error);
+        countReason(rejected, "USER_DELIVERY_ERROR");
       }
     }
 
-    return NextResponse.json({ ok: true, scanned, published, pushDelivered, pushFailed, rejected, session: getActiveSessions(now.getTime()).currentLabel });
+    const deliveryFailed = pushFailed > 0 || (rejected.USER_DELIVERY_ERROR ?? 0) > 0;
+    return NextResponse.json({
+      ok: !deliveryFailed,
+      engine: "modflow",
+      scanned,
+      modflowEvents: freshEvents.length,
+      published,
+      pushDelivered,
+      pushFailed,
+      rejected,
+    }, { status: deliveryFailed ? 503 : 200 });
   } finally {
     if (acquired) await lock.query("SELECT pg_advisory_unlock($1)", [741852964]).catch(() => undefined);
     lock.release();

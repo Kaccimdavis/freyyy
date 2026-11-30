@@ -66,9 +66,6 @@ export interface MarketQuote {
   high24h: number | null;
   low24h: number | null;
   volume24h: number | null;
-  atr14: number | null;
-  volatilityPct: number | null;
-  volatilityState: "LOW" | "MODERATE" | "ELEVATED" | "HIGH" | "UNAVAILABLE";
   source: string;
   providerSymbol: string;
   status: DataStatus;
@@ -433,35 +430,6 @@ function getCached<T>(key: string): { value: T; fresh: boolean; ageSec: number; 
 
 function setCached<T>(key: string, value: T, ttlMs: number) {
   cache.set(key, { value, fetchedAtMs: Date.now(), ttlMs });
-}
-
-export function computeAtr(candles: Candle[], period = 14): number | null {
-  if (candles.length < period + 1) return null;
-  const trs: number[] = [];
-  for (let i = 1; i < candles.length; i++) {
-    const prev = candles[i - 1];
-    const cur = candles[i];
-    const tr = Math.max(
-      cur.high - cur.low,
-      Math.abs(cur.high - prev.close),
-      Math.abs(cur.low - prev.close)
-    );
-    trs.push(tr);
-  }
-  const slice = trs.slice(-period);
-  return slice.reduce((a, b) => a + b, 0) / slice.length;
-}
-
-export function classifyVolatility(atr: number | null, price: number | null): {
-  pct: number | null;
-  state: MarketQuote["volatilityState"];
-} {
-  if (atr === null || price === null || price <= 0) return { pct: null, state: "UNAVAILABLE" };
-  const pct = (atr / price) * 100;
-  if (pct < 0.15) return { pct, state: "LOW" };
-  if (pct < 0.4) return { pct, state: "MODERATE" };
-  if (pct < 0.85) return { pct, state: "ELEVATED" };
-  return { pct, state: "HIGH" };
 }
 
 export function getActiveSessions(nowMs = Date.now()): {
@@ -1035,8 +1003,6 @@ export async function fetchAllQuotes(): Promise<{
       const high24h = slice24.length > 0 ? Math.max(...slice24.map((c) => c.high), price ?? -Infinity) : null;
       const low24h = slice24.length > 0 ? Math.min(...slice24.map((c) => c.low), price ?? Infinity) : null;
       const volume24h = slice24.length > 0 ? slice24.reduce((acc, c) => acc + c.volume, 0) : null;
-      const atr14 = computeAtr(candles, 14);
-      const vol = classifyVolatility(atr14, price);
 
       const status: DataStatus =
         price === null
@@ -1059,9 +1025,6 @@ export async function fetchAllQuotes(): Promise<{
         high24h: high24h !== null && Number.isFinite(high24h) ? high24h : null,
         low24h: low24h !== null && Number.isFinite(low24h) ? low24h : null,
         volume24h,
-        atr14,
-        volatilityPct: vol.pct,
-        volatilityState: vol.state,
         source: inst.provider === "hyperliquid" ? `Hyperliquid (${inst.providerSymbol})` : `Yahoo (${inst.providerSymbol})`,
         providerSymbol: inst.providerSymbol,
         status,
@@ -1082,9 +1045,6 @@ export async function fetchAllQuotes(): Promise<{
         high24h: null,
         low24h: null,
         volume24h: null,
-        atr14: null,
-        volatilityPct: null,
-        volatilityState: "UNAVAILABLE",
         source: inst.provider === "hyperliquid" ? "Hyperliquid" : "Yahoo Finance",
         providerSymbol: inst.providerSymbol,
         status: "UNAVAILABLE",

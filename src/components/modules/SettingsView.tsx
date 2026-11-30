@@ -383,13 +383,6 @@ export function SettingsView({
     .slice(0, 2)
     .toUpperCase();
 
-  const footprintRows: Array<[keyof NonNullable<ChartPreferences["footprintConfluences"]>, string, string]> = [
-    ["deltaFlip", "Delta Flip", "Aggression changes sign and price confirms the reversal."],
-    ["deltaSurge", "Delta Surge", "Same-side estimated delta expands over three bars with price displacement."],
-    ["deltaTransition", "Delta Transition", "Prior pressure weakens before opposing delta and price response appear."],
-    ["deltaAbsorption", "Delta Absorption", "High relative volume is rejected by a defended wick and compressed body."],
-  ];
-
   const legalRows = [
     { icon: <BookOpen size={16} />, title: "About Freyr", subtitle: "The app, its data sources and operator", href: "/legal/about" },
     { icon: <LifeBuoy className="h-4 w-4" />, title: "Help & support", subtitle: "Answers, contact and workspace help", href: "/help" },
@@ -593,45 +586,6 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Order-flow confluences */}
-      {chartPrefs && (
-        <div className="space-y-1.5">
-          <SectionLabel className="px-1">Order-flow confluences</SectionLabel>
-          <div className="freyr-row divide-y divide-ink/[0.06]">
-            {footprintRows.map(([key, title, description]) => (
-              <div key={key} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <div className="text-[12px] font-semibold text-ink">{title}</div>
-                  <div className="text-[10px] text-ink-secondary">{description}</div>
-                </div>
-                <Switch
-                  checked={Boolean(chartPrefs.footprintConfluences?.[key])}
-                  onChange={(value) => {
-                    const next: ChartPreferences = {
-                      ...chartPrefs,
-                      footprintConfluences: {
-                        deltaFlip: false,
-                        deltaSurge: false,
-                        deltaTransition: false,
-                        deltaAbsorption: false,
-                        ...(chartPrefs.footprintConfluences ?? {}),
-                        [key]: value,
-                      },
-                    };
-                    setChartPrefs(next);
-                    patch({ chartPrefs: next }, "Order-flow confluence settings saved.");
-                  }}
-                  label={title}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[10px] leading-relaxed text-ink-secondary">
-            These are candle-derived estimates, not verified bid/ask footprint data. Controls are off by default and only add capped confirmation evidence; they never create a trade by themselves.
-          </div>
-        </div>
-      )}
-
       {/* Chart preferences */}
       {chartPrefs && (
         <div className="space-y-1.5">
@@ -650,15 +604,15 @@ export function SettingsView({
               />
             </div>
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-              <div className="text-[12px] font-semibold text-ink">Volume and EMA overlays</div>
+              <div className="text-[12px] font-semibold text-ink">Volume bars</div>
               <Switch
                 checked={Boolean(chartPrefs.showVolume)}
                 onChange={(v) => {
-                  const next: ChartPreferences = { ...chartPrefs, showVolume: v, showEma: v };
+                  const next: ChartPreferences = { ...chartPrefs, showVolume: v };
                   setChartPrefs(next);
-                  patch({ chartPrefs: next }, "Chart overlays saved.");
+                  patch({ chartPrefs: next }, "Volume display saved.");
                 }}
-                label="Volume and EMA overlays"
+                label="Volume bars"
               />
             </div>
             <button
@@ -692,8 +646,8 @@ export function SettingsView({
           <SectionLabel className="px-1">Services</SectionLabel>
           <Row
             icon={<SlidersHorizontal className="h-4 w-4" />}
-            title="Execution broker"
-            subtitle={broker.connected ? `${broker.provider} · ${broker.environment === "demo" ? "Demo" : "Real"}` : "Manual only"}
+            title="Broker account"
+            subtitle={broker.connected ? `${broker.provider} · ${broker.environment === "demo" ? "Demo" : "Real"} · Reference only` : "No broker connected"}
             onClick={() => setOpen(open === "broker" ? null : "broker")}
             expanded={open === "broker"}
             trailing={<Chip tone={broker.connected ? "accent" : "neutral"}>{broker.connected ? "Configured" : "Off"}</Chip>}
@@ -734,7 +688,7 @@ export function SettingsView({
                 <label className={LABEL_CLS}>Account reference</label>
                 <input value={broker.accountId} onChange={(e) => setBroker({ ...broker, accountId: e.target.value })} placeholder="Optional tag — never enter secrets" className={INPUT_CLS} />
               </div>
-              <Button variant="secondary" size="sm" onClick={() => patch({ brokerConfig: { ...broker, lastCheckedAt: new Date().toISOString() } }, "Broker saved. Automated execution stays off until explicitly authorized.")}>
+              <Button variant="secondary" size="sm" onClick={() => patch({ brokerConfig: { ...broker, lastCheckedAt: new Date().toISOString() } }, "Broker details saved. Freyr displays signals only and does not place orders.")}>
                 Save
               </Button>
             </div>

@@ -25,7 +25,6 @@ interface RiskPayload {
     maxDrawdownPct: number;
     maxDailyTrades: number;
     maxOpenExposurePct: number;
-    minRiskReward: number;
     currentDrawdownPct: number;
     dailyLossPct: number;
     todayTrades: number;
@@ -62,7 +61,6 @@ export function RiskView() {
     maxDrawdownPct: "6.0",
     maxDailyTrades: "4",
     maxOpenExposurePct: "2.25",
-    minRiskReward: "1.8",
   });
 
   // Position-sizing & R:R calculator
@@ -90,7 +88,6 @@ export function RiskView() {
         maxDrawdownPct: String(j.config.maxDrawdownPct),
         maxDailyTrades: String(j.config.maxDailyTrades),
         maxOpenExposurePct: String(j.config.maxOpenExposurePct),
-        minRiskReward: String(j.config.minRiskReward),
       });
       const liveXau = j.livePrices?.XAUUSD;
       if (liveXau && liveXau > 0) {
@@ -144,7 +141,6 @@ export function RiskView() {
           maxDrawdownPct: Number(policy.maxDrawdownPct),
           maxDailyTrades: Number(policy.maxDailyTrades),
           maxOpenExposurePct: Number(policy.maxOpenExposurePct),
-          minRiskReward: Number(policy.minRiskReward),
         }),
       });
       if (!res.ok) {
@@ -182,7 +178,6 @@ export function RiskView() {
   const rr = validGeom ? rewardDist / stopDist : 0;
   const rewardUsd = riskUsd * rr;
   const breachDaily = rPct > c.maxDailyLossPct - c.dailyLossPct;
-  const belowMinRr = validGeom && rr < c.minRiskReward;
 
   const Meter = ({ label, current, limit, unit = "%" }: { label: string; current: number; limit: number; unit?: string }) => {
     const pct = Math.min(100, limit > 0 ? (current / limit) * 100 : 0);
@@ -352,20 +347,17 @@ export function RiskView() {
               </div>
               <div className="freyr-card px-3 py-3">
                 <div className="font-sans text-[10px] text-ink-secondary uppercase">Risk : Reward</div>
-                <div className={cn("mt-1 text-[18px] font-semibold", belowMinRr ? "text-bear" : "text-ink")}>
+                <div className="mt-1 text-[18px] font-semibold text-ink">
                   {validGeom ? `1 : ${rr.toFixed(2)}` : "—"}
                 </div>
-                <div className="text-[10px] text-ink-secondary">Min 1:{c.minRiskReward}</div>
               </div>
             </div>
 
-            {(belowMinRr || breachDaily || !validGeom) && (
+            {(breachDaily || !validGeom) && (
               <div className="mt-3 rounded-lg border border-bear/25 bg-bear/[0.07] px-3 py-2 text-[11.5px] text-bear">
                 {!validGeom
                   ? `Invalid stop/target coordinates for a ${calc.direction} trade.`
-                  : breachDaily
-                    ? `Trade risk (${rPct}%) exceeds remaining daily loss budget (${(c.maxDailyLossPct - c.dailyLossPct).toFixed(2)}%).`
-                    : `R:R of 1:${rr.toFixed(2)} is below your disciplined minimum 1:${c.minRiskReward}. Capital preservation recommends skipping this setup.`}
+                  : `Trade risk (${rPct}%) exceeds remaining daily loss budget (${(c.maxDailyLossPct - c.dailyLossPct).toFixed(2)}%).`}
               </div>
             )}
           </Panel>
@@ -415,8 +407,6 @@ export function RiskView() {
                   <input type="number" min="1" max="20" value={policy.maxDailyTrades} onChange={(e) => setPolicy({ ...policy, maxDailyTrades: e.target.value })} className={cn(INPUT_CLS, "font-mono")} />
                 </div>
                 <div>
-                  <label className={LABEL_CLS}>Minimum R:R Floor</label>
-                  <input type="number" step="0.1" min="1" max="6" value={policy.minRiskReward} onChange={(e) => setPolicy({ ...policy, minRiskReward: e.target.value })} className={cn(INPUT_CLS, "font-mono")} />
                 </div>
               </div>
               <Button type="submit" variant="primary" className="w-full" disabled={saving}>

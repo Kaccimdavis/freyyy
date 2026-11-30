@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Star } from "lucide-react";
 import type { Candle, MarketQuote, OrderBookSnapshot, Timeframe } from "@/lib/market-data";
-import type { LiquidityLevel, StructureEvent, ZoneBlock } from "@/lib/engines/liquidity";
 import {
   Button,
   DataStatusBadge,
@@ -34,15 +33,6 @@ interface MarketsPayload {
   cacheAgeSec: number;
   error: string | null;
   orderBook: OrderBookSnapshot | null;
-  overlays: {
-    levels: LiquidityLevel[];
-    zones: ZoneBlock[];
-    events: StructureEvent[];
-    pdh: number | null;
-    pdl: number | null;
-    pwh: number | null;
-    pwl: number | null;
-  };
   sessions: { currentLabel: string; utcTime: string };
 }
 
@@ -75,9 +65,6 @@ export function MarketsView({
   const [data, setData] = useState<MarketsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showEma, setShowEma] = useState(true);
-  const [showLiquidity, setShowLiquidity] = useState(true);
-  const [showZones, setShowZones] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
   const load = useCallback(
@@ -288,28 +275,8 @@ export function MarketsView({
             </div>
           </div>
 
-          {/* Subtle overlay toggle strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/[0.05] bg-surface px-4 py-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { label: "EMA 20/50", on: showEma, set: setShowEma },
-                { label: "Liquidity Levels", on: showLiquidity, set: setShowLiquidity },
-                { label: "FVG / OB Zones", on: showZones, set: setShowZones },
-              ].map((t) => (
-                <button
-                  key={t.label}
-                  type="button"
-                  onClick={() => t.set(!t.on)}
-                  aria-pressed={t.on}
-                  className="freyr-selectable rounded-md bg-surface px-2 py-1 text-[11.5px] text-ink-secondary cursor-pointer"
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <div className="text-[10.5px] text-ink-tertiary">
-              Source: {data.source} · {data.candles.length} bars
-            </div>
+          <div className="flex items-center justify-end border-b border-ink/[0.05] bg-surface px-4 py-2 text-[10.5px] text-ink-tertiary">
+            Source: {data.source} · {data.candles.length} bars
           </div>
 
           {data.error && (
@@ -326,11 +293,7 @@ export function MarketsView({
             height={380}
             timezone={timezone}
             showVolume
-            showEma={showEma}
             hollowCandles={hollowCandles}
-            levels={showLiquidity ? data.overlays.levels.slice(0, 10) : []}
-            zones={showZones ? data.overlays.zones : []}
-            events={showLiquidity ? data.overlays.events : []}
           />
 
           {/* Summary metric bar */}
@@ -342,15 +305,15 @@ export function MarketsView({
               </div>
             </div>
             <div className="bg-surface px-4 py-2.5">
-              <div className="font-sans text-[10px] text-ink-tertiary uppercase">PDH / PDL</div>
-              <div className="mt-0.5 text-ink-secondary">
-                {formatPrice(data.overlays.pdh, dec)} / {formatPrice(data.overlays.pdl, dec)}
+              <div className="font-sans text-[10px] text-ink-tertiary uppercase">Spread</div>
+              <div className="mt-0.5 text-ink">
+                {data.orderBook ? formatPrice(data.orderBook.spread, dec) : "—"}
               </div>
             </div>
             <div className="bg-surface px-4 py-2.5">
-              <div className="font-sans text-[10px] text-ink-tertiary uppercase">Volatility (ATR14)</div>
+              <div className="font-sans text-[10px] text-ink-tertiary uppercase">Feed Status</div>
               <div className="mt-0.5 text-ink">
-                {formatPrice(q?.atr14, dec)} · {q?.volatilityState ?? "—"}
+                {formatDataStatus(data.status)}
               </div>
             </div>
             <div className="bg-surface px-4 py-2.5">
@@ -420,9 +383,9 @@ export function MarketsView({
                 <div className="mt-1 text-[14px] text-ink">{formatPrice(data.rangeLow, dec)}</div>
               </div>
               <div className="freyr-card px-3.5 py-2.5">
-                <div className="font-sans text-[10px] text-ink-secondary uppercase">Prev Week High / Low</div>
+                <div className="font-sans text-[10px] text-ink-secondary uppercase">Data Updated</div>
                 <div className="mt-1 text-[13px] text-ink-secondary">
-                  {formatPrice(data.overlays.pwh, dec)} / {formatPrice(data.overlays.pwl, dec)}
+                  {data.cacheAgeSec}s ago
                 </div>
               </div>
             </div>

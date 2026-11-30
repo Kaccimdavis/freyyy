@@ -4,7 +4,6 @@ import { z } from "zod";
 import { db } from "@/db";
 import { journalEntries, riskConfigs, signals, users } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
-import { expireDueSignals } from "@/lib/signal-cooldown";
 import { fetchHyperliquidMids } from "@/lib/market-data";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +11,6 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const { user } = await getActiveUser();
-    await expireDueSignals(user.id);
     const [rows, activeSignals, journal, hlMids] = await Promise.all([
       db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1),
       db.select().from(signals).where(eq(signals.userId, user.id)),
@@ -25,15 +23,6 @@ export async function GET() {
       const [created] = await db.insert(riskConfigs).values({ userId: user.id }).returning();
       config = created;
     }
-    if (config.minRiskReward === 2.0) {
-      // 2.0 was the old seeded default; migrate it to the agreed 1.8R default.
-      const [updated] = await db.update(riskConfigs)
-        .set({ minRiskReward: 1.8, updatedAt: new Date() })
-        .where(eq(riskConfigs.userId, user.id))
-        .returning();
-      if (updated) config = updated;
-    }
-
     const totalNetPnl = journal.reduce((a, b) => a + b.pnlAmount, 0);
     const todayIso = new Date().toISOString().slice(0, 10);
     const todayJournal = journal.filter((j) => new Date(j.tradedAt).toISOString().slice(0, 10) === todayIso);
