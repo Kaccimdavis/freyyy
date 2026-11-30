@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { alerts, journalEntries, riskConfigs, signals } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
@@ -34,10 +34,9 @@ export async function GET() {
       fetchOrderBook("XAUUSD"),
       fetchEconomicCalendar(),
       db.select().from(signals)
-        .where(inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"]))
+        .where(and(eq(signals.userId, user.id), inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"])))
         .orderBy(desc(signals.publishedAt))
-        .limit(5)
-        .then((rows) => rows.filter((row) => row.userId === user.id)),
+        .limit(5),
       db.select().from(alerts).where(eq(alerts.userId, user.id))
         .orderBy(desc(alerts.createdAt)).limit(8),
       db.select().from(riskConfigs).where(eq(riskConfigs.userId, user.id)).limit(1),
@@ -50,7 +49,7 @@ export async function GET() {
     ]);
 
     const goldQuote = quotesRes.quotes.find((q) => q.symbol === "XAUUSD") ?? quotesRes.quotes[0];
-    const latestModFlowEvent = modflowSnapshot?.signals.at(-1) ?? null;
+    const latestModFlowEvent = modflowSnapshot?.signals.filter((event) => event.action === "enter").at(-1) ?? null;
     const activeTrade = modflowSnapshot?.active_trade ?? null;
     const aiDirection = String(activeTrade?.direction ?? latestModFlowEvent?.direction ?? "neutral").toUpperCase();
     const aiEntry = Number(activeTrade?.entry_price ?? latestModFlowEvent?.entry_price ?? 0);
@@ -96,7 +95,7 @@ export async function GET() {
       sessions: getActiveSessions(),
       ai: {
         direction: aiDirection,
-        setupState: activeTrade ? "VALID" : latestModFlowEvent?.action === "enter" ? "VALID" : "WATCHLIST",
+        setupState: activeTrade && ["position_open", "break_even", "trailing"].includes(String(activeTrade.phase)) ? "VALID" : latestModFlowEvent ? "VALID" : "WATCHLIST",
         confidenceScore: aiConfidence,
         briefing: latestModFlowEvent?.notes ?? "ModFlow is scanning for qualified gold setups.",
         setupExplanation: latestModFlowEvent?.notes ?? "No new ModFlow decision is available.",
