@@ -52,9 +52,13 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     const matched = matchTrade(trade);
     if (!matched) return;
     const phase = String(trade?.phase ?? "");
-    const targetStatus = phase === "closed"
-      ? "CLOSED"
-      : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+    const tradeNote = String(trade?.notes ?? "");
+    const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
+      ? "TP_HIT"
+      : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
+        ? "SL_HIT"
+        : phase === "closed" ? "CLOSED"
+          : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
     if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
 
     await db.transaction(async (tx) => {
@@ -63,11 +67,11 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       if (!current || current.status === targetStatus) return;
       await tx.update(signals).set({
         status: targetStatus,
-        closedAt: targetStatus === "CLOSED" ? new Date() : null,
+        closedAt: ["CLOSED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
       }).where(eq(signals.id, matched.id));
       await tx.insert(signalEvents).values({
         signalId: matched.id,
-        eventType: targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
+        eventType: targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
         previousStatus: current.status,
         newStatus: targetStatus,
         observedPrice: Number(trade?.entry_price) || null,
@@ -111,12 +115,15 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         observedPrice: event.signals[0]?.price_level ?? (typeof event.observed_price === "number" ? event.observed_price : null),
         note,
       });
-      const category = event.action === "milestone" ? "MILESTONE" : event.action === "exit_warning" || event.action === "exit" ? "INVALIDATION" : "SL_TP";
+      const hardLevelExit = event.action === "exit" &&
+        (String(event.notes).startsWith("STOP_LOSS_HIT") || String(event.notes).startsWith("TAKE_PROFIT_HIT"));
+      const category = event.action === "milestone" ? "MILESTONE" :
+        event.action === "exit_warning" || (event.action === "exit" && !hardLevelExit) ? "INVALIDATION" : "SL_TP";
       const enabled = category === "INVALIDATION" ? owner?.prefs.invalidations : owner?.prefs.slTpHits;
       if (enabled) await tx.insert(alerts).values({
         userId,
         category,
-        severity: event.action === "exit" || event.action === "exit_warning" ? "WARNING" : "INFO",
+        severity: event.action === "exit_warning" || String(event.notes).startsWith("STOP_LOSS_HIT") ? "WARNING" : "INFO",
         symbol: "XAUUSD",
         title: "ModFlow · " + event.action.replaceAll("_", " "),
         message: note,
