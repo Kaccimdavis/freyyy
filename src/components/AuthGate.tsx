@@ -55,12 +55,12 @@ export default function AuthGate() {
 
   return (
     <main className="relative isolate min-h-[100svh] overflow-hidden bg-[#050605] text-white">
-      <div aria-hidden="true" className="absolute inset-0 -z-30 bg-[url('/freyr-welcome-statue.png')] bg-cover bg-[center_42%] bg-no-repeat" />
-      <div aria-hidden="true" className="absolute inset-0 -z-20 bg-black/15" />
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-transparent to-black/75" />
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_45%,transparent_25%,rgba(0,0,0,0.35)_100%)]" />
+      <div aria-hidden="true" className="absolute inset-0 z-0 bg-[url('/freyr-welcome-statue.png')] bg-cover bg-[center_42%] bg-no-repeat" />
+      <div aria-hidden="true" className="absolute inset-0 z-10 bg-black/15" />
+      <div aria-hidden="true" className="absolute inset-0 z-10 bg-gradient-to-b from-black/35 via-transparent to-black/75" />
+      <div aria-hidden="true" className="absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_50%_45%,transparent_25%,rgba(0,0,0,0.35)_100%)]" />
 
-      <div className="relative min-h-[100svh]">
+      <div className="relative z-20 min-h-[100svh]">
         <div className="absolute left-1/2 top-[51.5%] w-full -translate-x-1/2 -translate-y-1/2 px-3 text-center">
           <div className="select-none whitespace-nowrap text-[clamp(2.65rem,12vw,5.6rem)] font-semibold leading-none tracking-[0.24em] text-white [text-shadow:0_4px_22px_rgba(0,0,0,0.5)]">
             FREYR<span className="text-[#B7FF45]">.</span>
