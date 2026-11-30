@@ -83,7 +83,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   // Persisted event snapshots make lifecycle recovery work even after a ModFlow restart.
   for (const event of snapshot.signals) {
     await applyTradePhase(event.active_trade);
-    if (!["break_even", "trail", "exit_warning", "exit"].includes(event.action)) continue;
+    if (!["break_even", "trail", "exit_warning", "exit", "milestone"].includes(event.action)) continue;
     const trade = event.active_trade;
     const matched = matchTrade(trade);
     if (!matched) continue;
@@ -108,10 +108,10 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         eventType,
         previousStatus: statusById.get(matched.id) ?? matched.status,
         newStatus: statusById.get(matched.id) ?? matched.status,
-        observedPrice: event.signals[0]?.price_level ?? null,
+        observedPrice: event.signals[0]?.price_level ?? (typeof event.observed_price === "number" ? event.observed_price : null),
         note,
       });
-      const category = event.action === "exit_warning" || event.action === "exit" ? "INVALIDATION" : "SL_TP";
+      const category = event.action === "milestone" ? "MILESTONE" : event.action === "exit_warning" || event.action === "exit" ? "INVALIDATION" : "SL_TP";
       const enabled = category === "INVALIDATION" ? owner?.prefs.invalidations : owner?.prefs.slTpHits;
       if (enabled) await tx.insert(alerts).values({
         userId,
