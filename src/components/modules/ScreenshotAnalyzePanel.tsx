@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, X } from "lucide-react";
 import { Button, ErrorBanner, SectionLabel } from "@/components/ui/primitives";
 
@@ -32,12 +32,12 @@ export function ScreenshotAnalyzePanel() {
   const [visionAvailable, setVisionAvailable] = useState<boolean | null>(null);
   const inputRefs = useRef<Partial<Record<Frame, HTMLInputElement | null>>>({});
 
-  useState(() => {
+  useEffect(() => {
     void fetch("/api/analyst/screenshot", { cache: "no-store" })
       .then((response) => response.json())
       .then((data) => setVisionAvailable(Boolean(data.visionAvailable)))
       .catch(() => setVisionAvailable(false));
-  });
+  }, []);
 
   async function choose(frame: Frame, file?: File) {
     if (!file) return;
