@@ -93,25 +93,14 @@ interface OverviewData {
     dataStatus: string;
   };
   modflow: {
+    status: string;
     bias: string;
     setupConfirmation: string;
     confirmationText: string;
-    sessionDelta: number;
-    cvdSlope: string;
-    cvdDivergence: string;
-    bidPressurePct: number;
-    askPressurePct: number;
-    aggressiveBuyPct: number;
-    aggressiveSellPct: number;
-    institutionalScore: number;
-    institutionalActivity: string;
-    poc: number;
-    vah: number;
-    val: number;
-    absorptionCount: number;
-    exhaustionCount: number;
-    status: string;
-    orderBookStatus: string;
+    currentTrade: Record<string, unknown> | null;
+    recentEvents: Array<{ timestamp_ms: number; action: string; direction: string; notes: string; composite_score: number }>;
+    dataAgeMs: number | null;
+    source: string | null;
   };
   liquidity: {
     trend: string;
@@ -329,7 +318,7 @@ export function OverviewView({
                   )}
                 </div>
                 <p className="mt-1 text-[11px] text-ink-tertiary">
-                  M15 Execution View · {data.sessions.currentLabel} · H1 {data.ai.h1Bias} · M15 {data.ai.m15Structure} · M5 {data.ai.m5Execution}
+                  ModFlow signal engine · {data.sessions.currentLabel}
                 </p>
               </div>
 
@@ -353,9 +342,9 @@ export function OverviewView({
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-sans text-ink-secondary uppercase">Consensus</div>
+                  <div className="text-[10px] font-sans text-ink-secondary uppercase">ModFlow confidence</div>
                   <div className="mt-0.5 text-ink-secondary">
-                    {data.ai.confidenceScore}% ({data.ai.confirmationsCount}/4 engines)
+                    {data.ai.confidenceScore}%
                   </div>
                 </div>
               </div>
@@ -435,7 +424,7 @@ export function OverviewView({
               <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
                 {data.ai.confidenceScore}% confidence
               </span>
-              <span className="text-[11px] text-ink-secondary">· {data.ai.confirmationsCount}/4 aligned</span>
+              <span className="text-[11px] text-ink-secondary">· {data.ai.confirmationsCount} ModFlow evidence items</span>
             </div>
             <p className="mt-3 text-[12.5px] leading-[1.6] text-ink">{cleanCopy(data.ai.briefing)}</p>
             <div className="mt-4 grid grid-cols-4 gap-2 font-mono text-[11px] tabular-nums">
@@ -505,133 +494,62 @@ export function OverviewView({
       case "order_flow":
         return (
           <Panel
-            title="ModFlow Order Flow"
-            subtitle={`Institutional activity · ${data.modflow.institutionalActivity}`}
+            title="ModFlow Engine"
+            subtitle={data.modflow.source ?? "Hosted trading intelligence"}
             action={
               <Button variant="ghost" size="sm" onClick={() => onNavigate("modflow")}>
-                Suite <ArrowUpRight className="h-3.5 w-3.5" />
+                Engine <ArrowUpRight className="h-3.5 w-3.5" />
               </Button>
             }
           >
-            <div className="flex items-center justify-between">
-              <DirectionBadge direction={data.modflow.setupConfirmation} />
-              <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
-                Score {data.modflow.institutionalScore}/100
+            <div className="flex items-center justify-between gap-3">
+              <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-semibold", data.modflow.status === "LIVE" ? "bg-bull/10 text-bull" : "bg-bear/10 text-bear")}>
+                {data.modflow.status}
+              </span>
+              <span className="text-[11px] text-ink-secondary">
+                {data.modflow.dataAgeMs === null ? "No live feed" : "Market data " + Math.round(data.modflow.dataAgeMs / 1000) + "s old"}
               </span>
             </div>
-
-            <div className="mt-3.5 space-y-2.5">
-              <div>
-                <div className="mb-1 flex justify-between text-[11px] font-mono tabular-nums">
-                  <span className="text-bull">Buy {data.modflow.aggressiveBuyPct.toFixed(1)}%</span>
-                  <span className="text-ink-secondary">Tape Flow</span>
-                  <span className="text-bear">Sell {data.modflow.aggressiveSellPct.toFixed(1)}%</span>
-                </div>
-                <div className="flex h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
-                  <div className="bg-bull" style={{ width: `${data.modflow.aggressiveBuyPct}%` }} />
-                  <div className="bg-bear" style={{ width: `${data.modflow.aggressiveSellPct}%` }} />
-                </div>
+            {data.modflow.currentTrade ? (
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-ink/[0.06] pt-3 font-mono text-[11px]">
+                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Phase</div><div className="mt-1 text-ink">{String(data.modflow.currentTrade.phase ?? "—")}</div></div>
+                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Entry</div><div className="mt-1 text-ink">{formatPrice(Number(data.modflow.currentTrade.entry_price ?? 0))}</div></div>
+                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Managed stop</div><div className="mt-1 text-ink">{formatPrice(Number(data.modflow.currentTrade.stop_loss ?? 0))}</div></div>
               </div>
-
-              {data.modflow.orderBookStatus !== "UNAVAILABLE" && (
-                <div>
-                  <div className="mb-1 flex justify-between text-[11px] font-mono tabular-nums">
-                    <span className="text-bull">Bid {data.modflow.bidPressurePct.toFixed(1)}%</span>
-                    <span className="text-ink-secondary">L2 Book</span>
-                    <span className="text-bear">Ask {data.modflow.askPressurePct.toFixed(1)}%</span>
-                  </div>
-                  <div className="flex h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
-                    <div className="bg-bull/80" style={{ width: `${data.modflow.bidPressurePct}%` }} />
-                    <div className="bg-bear/80" style={{ width: `${data.modflow.askPressurePct}%` }} />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-ink/[0.06] pt-3 font-mono text-[11px] tabular-nums">
-              <div>
-                <div className="text-[9.5px] font-sans text-ink-secondary uppercase">POC</div>
-                <div className="text-ink-secondary">{formatPrice(data.modflow.poc)}</div>
-              </div>
-              <div>
-                <div className="text-[9.5px] font-sans text-ink-secondary uppercase">VAH / VAL</div>
-                <div className="text-ink">
-                  {formatPrice(data.modflow.vah, 0)}/{formatPrice(data.modflow.val, 0)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[9.5px] font-sans text-ink-secondary uppercase">CVD</div>
-                <div className="text-ink">{data.modflow.cvdSlope}</div>
-              </div>
-            </div>
+            ) : <p className="mt-3 border-t border-ink/[0.06] pt-3 text-[12px] text-ink-secondary">No active trade. ModFlow continues scanning during its configured sessions.</p>}
+            <p className="mt-3 text-[11px] text-ink-secondary">{data.modflow.confirmationText}</p>
           </Panel>
         );
 
       case "liquidity_sessions":
         return (
           <Panel
-            title="Liquidity & Sessions"
+            title="Sessions & Market Structure"
             subtitle={data.sessions.utcTime}
             action={
               <Button variant="ghost" size="sm" onClick={() => onNavigate("liquidity")}>
-                Map <ArrowUpRight className="h-3.5 w-3.5" />
+                ModFlow <ArrowUpRight className="h-3.5 w-3.5" />
               </Button>
             }
           >
             <div className="flex items-center gap-1.5">
-              {data.sessions.sessions.map((s) => (
-                <div
-                  key={s.code}
-                  className={cn(
-                    "flex-1 rounded-lg border px-2.5 py-2 text-center",
-                    s.active
-                      ? "border-bull/30 bg-bull/[0.08]"
-                      : "border-ink/[0.06] bg-elevated"
-                  )}
-                >
+              {data.sessions.sessions.map((session) => (
+                <div key={session.code} className={cn(
+                  "flex-1 rounded-lg border px-2.5 py-2 text-center",
+                  session.active ? "border-bull/30 bg-bull/[0.08]" : "border-ink/[0.06] bg-elevated"
+                )}>
                   <div className="flex items-center justify-center gap-1 text-[10.5px] font-medium">
-                    <span className={cn("h-1.5 w-1.5 rounded-full", s.active ? "bg-bull" : "bg-outline")} />
-                    <span className={s.active ? "text-ink" : "text-ink-secondary"}>{s.code}</span>
+                    <span className={cn("h-1.5 w-1.5 rounded-full", session.active ? "bg-bull" : "bg-outline")} />
+                    <span className={session.active ? "text-ink" : "text-ink-secondary"}>{session.code}</span>
                   </div>
                   <div className="mt-0.5 font-mono text-[9.5px] text-ink-secondary">
-                    {s.active ? `${Math.floor(s.minutesRemaining / 60)}h${s.minutesRemaining % 60}m` : s.openUtc}
+                    {session.active ? `${Math.floor(session.minutesRemaining / 60)}h${session.minutesRemaining % 60}m` : session.openUtc}
                   </div>
                 </div>
               ))}
             </div>
-
-            <div className="mt-3 space-y-1.5 font-mono text-[11.5px] tabular-nums">
-              <div className="flex items-center justify-between">
-                <span className="font-sans text-ink-secondary">Nearest Buy-Side</span>
-                <span className="text-bear">
-                  {data.liquidity.nearestBsl
-                    ? `${data.liquidity.nearestBsl.shortLabel} $${formatPrice(data.liquidity.nearestBsl.price)}`
-                    : "None above"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-sans text-ink-secondary">Nearest Sell-Side</span>
-                <span className="text-bull">
-                  {data.liquidity.nearestSsl
-                    ? `${data.liquidity.nearestSsl.shortLabel} $${formatPrice(data.liquidity.nearestSsl.price)}`
-                    : "None below"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-sans text-ink-secondary">Open FVGs / OBs</span>
-                <span className="text-ink">
-                  {data.liquidity.counts.fvgs} FVG · {data.liquidity.counts.orderBlocks} OB ·{" "}
-                  {data.liquidity.counts.sweeps + data.liquidity.counts.stopHunts} Swp
-                </span>
-              </div>
-              {data.liquidity.lastEvent && (
-                <div className="flex items-center justify-between border-t border-ink/[0.06] pt-2 text-[11px]">
-                  <span className="font-sans text-ink-secondary">Last Shift</span>
-                  <span className="text-ink-secondary">
-                    {data.liquidity.lastEvent.label} ({formatPrice(data.liquidity.lastEvent.price)})
-                  </span>
-                </div>
-              )}
+            <div className="mt-3 rounded-lg bg-inset px-3 py-3 text-[12px] leading-relaxed text-ink-secondary">
+              Liquidity, order flow, market structure and trade levels are analysed and maintained by ModFlow. Freyr displays the resulting decisions without recalculating them.
             </div>
           </Panel>
         );
