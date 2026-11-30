@@ -270,8 +270,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const deliveryFailed = pushFailed > 0 || (rejected.USER_DELIVERY_ERROR ?? 0) > 0;
     return NextResponse.json({
-      ok: true,
+      ok: !deliveryFailed,
       engine: "modflow",
       scanned,
       modflowEvents: freshEvents.length,
@@ -279,7 +280,7 @@ export async function GET(req: NextRequest) {
       pushDelivered,
       pushFailed,
       rejected,
-    });
+    }, { status: deliveryFailed ? 503 : 200 });
   } finally {
     if (acquired) await lock.query("SELECT pg_advisory_unlock($1)", [741852964]).catch(() => undefined);
     lock.release();
