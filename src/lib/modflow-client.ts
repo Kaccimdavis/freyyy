@@ -113,16 +113,27 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
     if (!item || typeof item !== "object") throw new Error("ModFlow returned a malformed signal");
     const event = item as Record<string, unknown>;
     if ((event.event_id !== undefined && (typeof event.event_id !== "string" || !/^[a-f0-9]{64}$/.test(event.event_id))) ||
-        typeof event.timestamp_ms !== "number" ||
+        event.symbol !== "XAUUSDT" ||
+        typeof event.timestamp_ms !== "number" || !Number.isFinite(event.timestamp_ms) ||
         !["buy", "sell"].includes(String(event.direction)) ||
-        typeof event.composite_score !== "number" ||
+        typeof event.composite_score !== "number" || !Number.isFinite(event.composite_score) ||
         typeof event.action !== "string" ||
-        typeof event.entry_price !== "number" ||
-        typeof event.suggested_sl !== "number" ||
-        typeof event.suggested_tp !== "number" ||
-        typeof event.risk_reward !== "number" ||
+        typeof event.entry_price !== "number" || !Number.isFinite(event.entry_price) ||
+        typeof event.suggested_sl !== "number" || !Number.isFinite(event.suggested_sl) ||
+        typeof event.suggested_tp !== "number" || !Number.isFinite(event.suggested_tp) ||
+        typeof event.risk_reward !== "number" || !Number.isFinite(event.risk_reward) ||
         !Array.isArray(event.signals)) {
       throw new Error("ModFlow returned a malformed signal event");
+    }
+    for (const signal of event.signals) {
+      if (!signal || typeof signal !== "object" ||
+          typeof signal.timestamp_ms !== "number" || !Number.isFinite(signal.timestamp_ms) ||
+          typeof signal.signal_type !== "string" ||
+          !["buy", "sell"].includes(String(signal.direction)) ||
+          typeof signal.price_level !== "number" || !Number.isFinite(signal.price_level) ||
+          typeof signal.strength !== "number" || !Number.isFinite(signal.strength)) {
+        throw new Error("ModFlow returned malformed order-flow evidence");
+      }
     }
   }
 
