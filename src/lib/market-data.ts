@@ -138,6 +138,23 @@ export interface TradingSessionInfo {
 }
 
 // Primary Gold feed anchored to Hyperliquid PAXG perpetual/spot reference (mapped as XAUUSD)
+export function computeAtr(candles: Candle[], period = 14): number | null {
+  if (candles.length < period + 1) return null;
+  const trs: number[] = [];
+  for (let i = 1; i < candles.length; i++) {
+    const prev = candles[i - 1];
+    const cur = candles[i];
+    const tr = Math.max(
+      cur.high - cur.low,
+      Math.abs(cur.high - prev.close),
+      Math.abs(cur.low - prev.close)
+    );
+    trs.push(tr);
+  }
+  const slice = trs.slice(-period);
+  return slice.reduce((a, b) => a + b, 0) / slice.length;
+}
+
 export const INSTRUMENTS: InstrumentDef[] = [
   {
     symbol: "XAUUSD",
