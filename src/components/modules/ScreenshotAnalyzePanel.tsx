@@ -138,7 +138,7 @@ export function ScreenshotAnalyzePanel() {
           );
         })}
       </div>
-      <p className="text-[10.5px] leading-relaxed text-ink-tertiary">Delta and CVD derived from candle volume are estimates, not exchange aggressor-side trade data. Order-book pressure is shown only when a current live depth snapshot is available. Screenshot analysis is a chart review, not a published trading signal.</p>
+      <p className="text-[10.5px] leading-relaxed text-ink-tertiary">Where the selected source does not provide aggressor-side volume, Delta and CVD are estimates from candle volume. Order-book pressure is shown only when a current live depth snapshot is available. Screenshot analysis is a chart review, not a published trading signal.</p>
     </section>
   );
 }
