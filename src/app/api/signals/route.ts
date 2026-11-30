@@ -47,7 +47,7 @@ export async function GET() {
           expiresAt: null,
           immutableLocked: true,
           example: isExampleSignal(row),
-          managedBy: row.strategyName === "ModFlow Order Flow" ? "MODFLOW" : "LEGACY_FREYR",
+          managedBy: isExampleSignal(row) ? "EXAMPLE" : row.strategyName === "ModFlow Order Flow" ? "MODFLOW" : "LEGACY_FREYR",
           currentPrice: quote?.price ?? null,
           quoteObservedAt: quote ? new Date(quote.observedAt).toISOString() : null,
           events: eventMap.get(row.id) ?? [],
