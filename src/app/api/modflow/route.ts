@@ -1,10 +1,29 @@
 import { NextResponse } from "next/server";
+import { getActiveUser } from "@/lib/auth";
+import { fetchModFlowSignals } from "@/lib/modflow-client";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return NextResponse.json({
-    error: "The in-app duplicate ModFlow implementation has been retired. Connect to the hosted ModFlow engine.",
-    engine: "modflow",
-  }, { status: 410 });
+  try {
+    await getActiveUser();
+    const snapshot = await fetchModFlowSignals();
+    return NextResponse.json({
+      engine: snapshot.engine,
+      status: "LIVE",
+      symbol: snapshot.symbol,
+      source: snapshot.source,
+      observedAt: new Date(snapshot.observed_at).toISOString(),
+      dataAgeMs: snapshot.data_age_ms,
+      activeTrade: snapshot.active_trade,
+      signals: snapshot.signals,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("Hosted ModFlow status unavailable:", error);
+    return NextResponse.json({
+      engine: "modflow",
+      status: "UNAVAILABLE",
+      error: "ModFlow is offline, unconfigured, or returning stale market data. Signal publication is blocked.",
+    }, { status: 503 });
+  }
 }
