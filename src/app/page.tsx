@@ -25,7 +25,11 @@ export default async function HomePage() {
   try {
     authenticated = await getActiveUser();
   } catch (err) {
-    if (err instanceof AuthenticationRequiredError) return <AuthGate />;
+    // Treat every missing/expired/invalid session as an unauthenticated visit.
+    // The name check also covers duplicate module instances where instanceof can fail.
+    if (err instanceof AuthenticationRequiredError || (err instanceof Error && err.name === "AuthenticationRequiredError")) {
+      return <AuthGate />;
+    }
     throw err;
   }
 
