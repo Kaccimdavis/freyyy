@@ -14,7 +14,6 @@ import {
   INSTRUMENTS,
   type Timeframe,
 } from "@/lib/market-data";
-import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
 
 export const dynamic = "force-dynamic";
 
@@ -34,11 +33,9 @@ export async function GET(req: NextRequest) {
     }
 
     const inst = getInstrument(symbol);
-    const [quotesRes, series, daily, hourly, book, watchlist] = await Promise.all([
+    const [quotesRes, series, book, watchlist] = await Promise.all([
       fetchAllQuotes(),
       fetchCandles(inst.symbol, timeframe),
-      fetchCandles(inst.symbol, "1d"),
-      timeframe === "1h" ? Promise.resolve(null) : fetchCandles(inst.symbol, "1h"),
       inst.supportsOrderBook ? fetchOrderBook(inst.symbol) : Promise.resolve(null),
       db
         .select()
@@ -46,15 +43,6 @@ export async function GET(req: NextRequest) {
         .where(eq(watchlistItems.userId, user.id))
         .orderBy(asc(watchlistItems.sortOrder)),
     ]);
-
-    const h1Candles = hourly ? hourly.candles : series.candles;
-    const structure = analyzeLiquidityAndStructure({
-      symbol: inst.symbol,
-      timeframe,
-      candles: series.candles,
-      dailyCandles: daily.candles,
-      hourlyCandles: h1Candles,
-    });
 
     const quote = quotesRes.quotes.find((q) => q.symbol === inst.symbol) ?? null;
     const candles = series.candles;
@@ -77,14 +65,14 @@ export async function GET(req: NextRequest) {
       error: series.error ?? null,
       orderBook: book,
       overlays: {
-        levels: structure.levels,
-        zones: structure.zones,
-        events: structure.events.slice(-10),
-        sessions: structure.sessions,
-        pdh: structure.pdh,
-        pdl: structure.pdl,
-        pwh: structure.pwh,
-        pwl: structure.pwl,
+        levels: [],
+        zones: [],
+        events: [],
+        sessions: [],
+        pdh: null,
+        pdl: null,
+        pwh: null,
+        pwl: null,
       },
       sessions: getActiveSessions(),
     });
