@@ -166,6 +166,17 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
 
   const open = data?.signals.find((item) => isOpenSignal(item.status) && new Date(item.expiresAt).getTime() > now);
   const selected = data?.signals.find((item) => item.id === selectedId) ?? null;
+  const monthlySignalWinRate = useMemo(() => {
+    if (!data) return undefined;
+    const monthKey = (value: string | number) => {
+      const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: timezone }).formatToParts(new Date(value));
+      return parts.find((part) => part.type === "year")?.value + "-" + parts.find((part) => part.type === "month")?.value;
+    };
+    const currentMonth = monthKey(now);
+    const completed = data.signals.filter((signal) => !signal.example && signal.closedAt && monthKey(signal.closedAt) === currentMonth && (["TP_HIT", "TP2_REACHED"].includes(signal.status) || signal.status === "SL_HIT"));
+    const wins = completed.filter((signal) => ["TP_HIT", "TP2_REACHED"].includes(signal.status)).length;
+    return completed.length ? Math.round((wins / completed.length) * 1000) / 10 : null;
+  }, [data, now, timezone]);
   const expiry = data?.signals.find((item) => isOpenSignal(item.status))?.expiresAt;
   useEffect(() => {
     if (!expiry) return;
@@ -201,7 +212,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     <PageHero title="Freyr" actions={<button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>} />
     <section className="space-y-2.5" aria-label="Trading performance">
       <div className="grid grid-cols-3 gap-2">
-        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={performance?.winRate != null ? `${performance.winRate}%` : performanceError ? "—" : <span aria-label="Loading win rate" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone="accent" />
+        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={monthlySignalWinRate === undefined ? <span aria-label="Loading monthly win rate" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" /> : monthlySignalWinRate === null ? "—" : `${monthlySignalWinRate}%`} tone="accent" />
         <SummaryStat label="Performance" value={performance ? compactPips(performance.netPips) : performanceError ? "—" : <span aria-label="Loading performance" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} />
         <SummaryStat label="Trades to date" value={performance?.trades ?? (performanceError ? "—" : <span aria-label="Loading trade count" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />)} />
       </div>
