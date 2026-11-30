@@ -646,8 +646,8 @@ export function SettingsView({
           <SectionLabel className="px-1">Services</SectionLabel>
           <Row
             icon={<SlidersHorizontal className="h-4 w-4" />}
-            title="Execution broker"
-            subtitle={broker.connected ? `${broker.provider} · ${broker.environment === "demo" ? "Demo" : "Real"}` : "Manual only"}
+            title="Broker account"
+            subtitle={broker.connected ? `${broker.provider} · ${broker.environment === "demo" ? "Demo" : "Real"} · Reference only` : "No broker connected"}
             onClick={() => setOpen(open === "broker" ? null : "broker")}
             expanded={open === "broker"}
             trailing={<Chip tone={broker.connected ? "accent" : "neutral"}>{broker.connected ? "Configured" : "Off"}</Chip>}
@@ -688,7 +688,7 @@ export function SettingsView({
                 <label className={LABEL_CLS}>Account reference</label>
                 <input value={broker.accountId} onChange={(e) => setBroker({ ...broker, accountId: e.target.value })} placeholder="Optional tag — never enter secrets" className={INPUT_CLS} />
               </div>
-              <Button variant="secondary" size="sm" onClick={() => patch({ brokerConfig: { ...broker, lastCheckedAt: new Date().toISOString() } }, "Broker saved. Automated execution stays off until explicitly authorized.")}>
+              <Button variant="secondary" size="sm" onClick={() => patch({ brokerConfig: { ...broker, lastCheckedAt: new Date().toISOString() } }, "Broker details saved. Freyr displays signals only and does not place orders.")}>
                 Save
               </Button>
             </div>
