@@ -5,7 +5,7 @@ import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, users } from "@/db/schema";
 import { fetchModFlowSignals } from "@/lib/modflow-client";
-import { shouldFailModFlowScan } from "@/lib/signal-policy";
+import { shouldFailModFlowScan, shouldReapStaleScanLock } from "@/lib/signal-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -146,10 +146,49 @@ export async function GET(req: NextRequest) {
   const lock = await pool.connect();
   let acquired = false;
   try {
-    const result = await lock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852964]);
+    let result = await lock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852964]);
     acquired = result.rows[0]?.locked === true;
     if (!acquired) {
-      console.warn("ModFlow signal scan skipped: advisory lock is already held");
+      const holders = await lock.query<{
+        pid: number;
+        state: string | null;
+        state_age_seconds: number | null;
+        query_age_seconds: number | null;
+      }>(
+        `SELECT a.pid, a.state,
+                EXTRACT(EPOCH FROM (clock_timestamp() - a.state_change))::integer AS state_age_seconds,
+                CASE WHEN a.query_start IS NULL THEN NULL
+                     ELSE EXTRACT(EPOCH FROM (clock_timestamp() - a.query_start))::integer END AS query_age_seconds
+         FROM pg_locks AS l
+         JOIN pg_stat_activity AS a ON a.pid = l.pid
+         WHERE l.locktype = 'advisory'
+           AND l.classid = 0::oid
+           AND l.objid = $1::oid
+           AND l.objsubid = 1
+           AND l.granted
+           AND a.pid <> pg_backend_pid()`,
+        [741852964],
+      );
+      for (const holder of holders.rows) {
+        if (!shouldReapStaleScanLock(holder)) continue;
+        const terminated = await lock.query<{ terminated: boolean }>(
+          "SELECT pg_terminate_backend($1) AS terminated",
+          [holder.pid],
+        );
+        if (terminated.rows[0]?.terminated) {
+          console.warn("Cleared stale ModFlow signal scan lock holder", {
+            pid: holder.pid,
+            state: holder.state,
+            stateAgeSeconds: holder.state_age_seconds,
+            queryAgeSeconds: holder.query_age_seconds,
+          });
+        }
+      }
+      result = await lock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852964]);
+      acquired = result.rows[0]?.locked === true;
+    }
+    if (!acquired) {
+      console.warn("ModFlow signal scan skipped: advisory lock is still held");
       return NextResponse.json(
         { ok: false, skipped: "SCAN_ALREADY_RUNNING", scanned: 0, published: 0 },
         { status: 503, headers: { "Retry-After": "10" } },
