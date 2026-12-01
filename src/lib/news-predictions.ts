@@ -71,6 +71,6 @@ export async function getPredictionHistory() {
     ...row,
     rationale: row.direction === "NO_CALL"
       ? "Freyr did not issue a directional gold call for this release because it did not meet the supported prediction rules."
-      : predictionRationale(row),
+      : predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }),
   }));
 }
