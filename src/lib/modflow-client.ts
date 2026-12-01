@@ -150,6 +150,7 @@ export interface ModFlowAnalysisMarketData {
   observed_at: number;
   data_age_ms: number;
   candles: Array<{ timestamp_ms: number; open: number; high: number; low: number; close: number; volume: number; buy_volume: number; sell_volume: number }>;
+  // Signed ModFlow indicator payload, validated before Freyr renders it.
   indicators: {
     vwap: { value: number | null; volume: number; quality: "actual" | "estimated" | "unavailable"; method: string; note: string; points: Array<{ timestamp_ms: number; vwap: number }> };
     footprint: { trades: number; quality: "actual" | "estimated" | "unavailable"; method: string; levels: Array<{ price: number; buy_volume: number; sell_volume: number; delta: number; total_volume: number }> };
