@@ -13,12 +13,14 @@ export async function publishScheduledPredictions() {
   if (feed.status === "LIVE") {
     const rows = feed.events.flatMap((event): Array<typeof newsPredictions.$inferInsert> => {
       if (event.timestamp <= now.getTime() || hasActualPrint(event)) return [];
-      const direction = predictionFor(event);
-      if (!direction) return [];
-      // The upstream index can change on refresh. Use the release's identity instead.
+      if (event.currency.trim().toUpperCase() !== "USD" || (event.impact !== "High" && event.impact !== "Medium")) return [];
+      const direction = predictionFor(event) ?? "NO_CALL";
+      // The upstream index can change on refresh. Use the release identity instead.
       const eventKey = `${event.currency}:${event.dateIso.slice(0, 10)}:${event.title.trim().toLowerCase().replace(/\s+/g, " ")}`;
       return [{ eventKey, title: event.title, currency: event.currency, impact: event.impact, direction,
         forecast: event.forecast, previous: event.previous, releaseAt: new Date(event.timestamp), publishedAt: now,
+        outcome: direction === "NO_CALL" ? "NO_CALL" : "PENDING",
+        assessedAt: direction === "NO_CALL" ? now : null,
       }];
     });
     if (rows.length > 0) await db.insert(newsPredictions).values(rows).onConflictDoNothing();
@@ -29,9 +31,9 @@ export async function publishScheduledPredictions() {
 export async function getUpcomingPredictions() {
   const feed = await publishScheduledPredictions();
   const rows = await db.select().from(newsPredictions)
-    .where(and(gt(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt)))
+    .where(and(gt(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt), inArray(newsPredictions.direction, ["BUY", "SELL"])))
     .orderBy(asc(newsPredictions.releaseAt)).limit(100);
-  return { predictions: rows.map((row) => ({ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, rationale: predictionRationale(row) })), source: feed.source, status: feed.status, error: feed.error };
+  return { predictions: rows.map((row) => ({ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, rationale: predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) })), source: feed.source, status: feed.status, error: feed.error };
 }
 
 export async function settleNewsPredictions(now = Date.now()) {
@@ -51,6 +53,7 @@ export async function settleNewsPredictions(now = Date.now()) {
   const candlesByTime = new Map(series.candles.map((candle) => [candle.time, candle]));
   await db.transaction(async (tx) => {
     for (const row of due) {
+      if (row.direction === "NO_CALL") continue;
       const result = scoreNewsReaction(candlesByTime, row.releaseAt.getTime(), row.direction, now);
       await tx.update(newsPredictions).set({ outcome: result?.outcome ?? "UNAVAILABLE", movePct: result?.movePct ?? null, assessedAt: new Date(now) })
         .where(and(eq(newsPredictions.eventKey, row.eventKey), inArray(newsPredictions.outcome, ["PENDING", "UNAVAILABLE"])));
@@ -59,9 +62,15 @@ export async function settleNewsPredictions(now = Date.now()) {
 }
 
 export async function getPredictionHistory() {
+  await publishScheduledPredictions();
   await settleNewsPredictions();
   const rows = await db.select().from(newsPredictions)
     .where(and(lte(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt)))
     .orderBy(desc(newsPredictions.releaseAt), asc(newsPredictions.title)).limit(150);
-  return rows.map((row) => ({ ...row, rationale: predictionRationale(row) }));
+  return rows.map((row) => ({
+    ...row,
+    rationale: row.direction === "NO_CALL"
+      ? "Freyr did not issue a directional gold call for this release because it did not meet the supported prediction rules."
+      : predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }),
+  }));
 }

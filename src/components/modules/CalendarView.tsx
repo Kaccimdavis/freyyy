@@ -7,14 +7,14 @@ import { Chip, DataStatusBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton
 
 type Tab = "predictions" | "calendar" | "history";
 type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string };
-type HistoryItem = Omit<Prediction, "currency" | "impact"> & { currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "UNAVAILABLE"; movePct: number | null };
+type HistoryItem = Omit<Prediction, "currency" | "impact" | "direction"> & { direction: "BUY" | "SELL" | "NO_CALL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "NO_CALL" | "UNAVAILABLE"; movePct: number | null };
 type CalendarData = { events: EconomicEvent[]; status: string; error?: string; fetchedAt: string };
 type NewsData = { predictions?: Prediction[]; history?: HistoryItem[]; events?: EconomicEvent[]; status?: string; error?: string; fetchedAt?: string };
 
 const SECTIONS: Array<{ value: Tab; label: string }> = [{ value: "predictions", label: "Predictions" }, { value: "calendar", label: "Calendar" }, { value: "history", label: "History" }];
 const OUTCOMES = {
-  MATCHED: { label: "As predicted", tone: "bull" }, OPPOSITE: { label: "Opposite", tone: "bear" },
-  FLAT: { label: "Flat", tone: "neutral" }, PENDING: { label: "Awaiting result", tone: "neutral" },
+  MATCHED: { label: "HIT", tone: "bull" }, OPPOSITE: { label: "MISS", tone: "bear" },
+  NO_CALL: { label: "NO CALL", tone: "neutral" }, FLAT: { label: "NO CALL", tone: "neutral" }, PENDING: { label: "Awaiting result", tone: "neutral" },
   UNAVAILABLE: { label: "Data unavailable", tone: "neutral" },
 } as const;
 
@@ -220,15 +220,15 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
                 const outcome = OUTCOMES[item.outcome];
                 return <ReleaseCard key={item.eventKey} title={item.title} timestamp={item.releaseAt} timezone={timezone}
                   badge={<Chip tone={outcome.tone}>{outcome.label}</Chip>}
-                  detailLine={<>Gold {item.direction.toLowerCase()}{item.movePct !== null && <><span aria-hidden="true">·</span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
+                  detailLine={<>{item.direction === "NO_CALL" ? "No directional call" : `Gold ${item.direction.toLowerCase()}`}{item.movePct !== null && <><span aria-hidden="true"> · </span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
                   <Figures forecast={item.forecast} previous={item.previous} />
                   <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p>
-                  <p className="mt-3 text-ink-secondary">Published {formatDateTime(item.publishedAt, timezone, { short: true })}. {item.outcome === "PENDING" ? "The two-hour reaction window hasn’t closed yet." : item.outcome === "UNAVAILABLE" ? "Gold candles for this window aren’t available yet." : "Compared completed Hyperliquid gold candles before the release and two hours after."}</p>
+                  <p className="mt-3 text-ink-secondary">Published {formatDateTime(item.publishedAt, timezone, { short: true })}. {item.direction === "NO_CALL" ? "Freyr did not issue a directional gold prediction for this release." : item.outcome === "PENDING" ? "The two-hour reaction window hasn’t closed yet." : item.outcome === "UNAVAILABLE" ? "Gold candles for this window aren’t available yet." : item.outcome === "NO_CALL" || item.outcome === "FLAT" ? "Gold moved less than the neutral reaction threshold during the two-hour window." : "Compared completed gold candles before the release and two hours after."}</p>
                 </ReleaseCard>;
               })}
             </section>
           ))}
-          {history.length > 0 && <p className="news-note">Moves within ±0.06% are marked flat. These are market reactions, not trade results.</p>}
+          {history.length > 0 && <p className="news-note">Moves within ±0.06% are marked NO CALL because there was no decisive directional reaction. HIT and MISS measure the market reaction, not trade results.</p>}
         </section>
       )}
     </div>
