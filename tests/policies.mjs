@@ -22,6 +22,13 @@ test("push delivery failures do not fail an already-persisted ModFlow signal sca
   assert.equal(shouldFailModFlowScan({ USER_DELIVERY_ERROR: 1 }), true);
 });
 
+test("only scan locks older than the route timeout safety window are reaped", () => {
+  assert.equal(shouldReapStaleScanLock({ state: "idle", stateAgeSeconds: 119, queryAgeSeconds: null }), false);
+  assert.equal(shouldReapStaleScanLock({ state: "idle", stateAgeSeconds: 120, queryAgeSeconds: null }), true);
+  assert.equal(shouldReapStaleScanLock({ state: "active", stateAgeSeconds: 1, queryAgeSeconds: 121 }), true);
+  assert.equal(shouldReapStaleScanLock({ state: "active", stateAgeSeconds: 1, queryAgeSeconds: 20 }), false);
+});
+
 const data = {
   title: "Core PCE Price Index m/m",
   currency: "USD",
