@@ -27,6 +27,12 @@ export const statusLabel: Record<SignalStatus, string> = {
   CLOSED: "Closed by ModFlow",
 };
 
+export function shouldFailModFlowScan(rejected: Record<string, number>) {
+  // Push delivery has its own durable retry queue. It must not make an already-persisted
+  // signal scan look failed to ModFlow, or the outbox will replay the whole scan forever.
+  return (rejected.USER_DELIVERY_ERROR ?? 0) > 0;
+}
+
 export function isExampleSignal(signal: { fingerprint: string; dataStatus: string }) {
   return signal.fingerprint.startsWith("seed-") || signal.dataStatus === "SIMULATED";
 }

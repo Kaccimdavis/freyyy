@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOpenSignal, isTargetHit, statusLabel } from "../src/lib/signal-policy.ts";
+import { isOpenSignal, isTargetHit, statusLabel, shouldFailModFlowScan } from "../src/lib/signal-policy.ts";
 import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
 import { getWeekendPerformanceSlot } from "../src/lib/market-schedule.ts";
 
@@ -14,6 +14,12 @@ test("Freyr displays ModFlow-owned signal states without local lifecycle transit
   assert.equal(isTargetHit("TP_HIT"), true);
   assert.equal(isTargetHit("TP2_REACHED"), true);
   assert.equal(statusLabel.CLOSED, "Closed by ModFlow");
+});
+
+test("push delivery failures do not fail an already-persisted ModFlow signal scan", () => {
+  assert.equal(shouldFailModFlowScan({}), false);
+  assert.equal(shouldFailModFlowScan({ PUSH_DELIVERY_FAILED: 3 }), false);
+  assert.equal(shouldFailModFlowScan({ USER_DELIVERY_ERROR: 1 }), true);
 });
 
 const data = {
