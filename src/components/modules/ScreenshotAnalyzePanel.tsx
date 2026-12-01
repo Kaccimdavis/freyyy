@@ -32,7 +32,7 @@ function price(value: number | null | undefined) {
   return value == null || !Number.isFinite(value) || value === 0 ? "—" : value.toFixed(2);
 }
 function signed(value: number | null) {
-  return value == null || !Number.isFinite(value) ? "—" : \`\${value > 0 ? "+" : ""}\${value.toFixed(2)}\`;
+  return value == null || !Number.isFinite(value) ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
 }
 function flowScore(reading: Reading) {
   const bid = reading.bidPressurePct, ask = reading.askPressurePct;
@@ -139,14 +139,14 @@ export function ScreenshotAnalyzePanel() {
             return (
               <div key={slot} className="freyr-inset min-w-0 space-y-2.5 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={\`analysis-timeframe-\${slot}\`} className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Chart {slot + 1} · Timeframe</label>
-                  {chart && <button type="button" aria-label={\`Remove chart \${slot + 1}\`} className="rounded-md p-1.5 text-ink-secondary hover:bg-panel" onClick={() => { setCharts(p => ({ ...p, [frame]: undefined })); setResult(null); }}><X size={14} /></button>}
+                  <label htmlFor={`analysis-timeframe-${slot}`} className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Chart {slot + 1} · Timeframe</label>
+                  {chart && <button type="button" aria-label={`Remove chart ${slot + 1}`} className="rounded-md p-1.5 text-ink-secondary hover:bg-panel" onClick={() => { setCharts(p => ({ ...p, [frame]: undefined })); setResult(null); }}><X size={14} /></button>}
                 </div>
-                <select id={\`analysis-timeframe-\${slot}\`} value={frame} onChange={event => changeFrame(slot, event.target.value as Frame)} className="w-full rounded-md border border-outline bg-panel px-2.5 py-2 text-[12px] font-bold text-ink outline-none focus:border-accent">
+                <select id={`analysis-timeframe-${slot}`} value={frame} onChange={event => changeFrame(slot, event.target.value as Frame)} className="w-full rounded-md border border-outline bg-panel px-2.5 py-2 text-[12px] font-bold text-ink outline-none focus:border-accent">
                   {FRAME_OPTIONS.map(option => <option key={option} value={option}>{option.toUpperCase()}</option>)}
                 </select>
                 {chart
-                  ? <><img src={chart.data} alt={\`\${frame} uploaded chart\`} className="h-36 w-full rounded-lg bg-black object-contain" /><p className="truncate text-[10px] text-ink-tertiary">{chart.name}</p></>
+                  ? <><img src={chart.data} alt={`${frame} uploaded chart`} className="h-36 w-full rounded-lg bg-black object-contain" /><p className="truncate text-[10px] text-ink-tertiary">{chart.name}</p></>
                   : <button type="button" className="freyr-analysis-tile flex min-h-36 w-full flex-col items-center justify-center gap-2" onClick={() => refs.current[slot]?.click()}>
                       <ImagePlus size={22} /><span className="text-[12px] font-medium">Upload {frame.toUpperCase()} chart</span><span className="text-[10px] text-ink-secondary">PNG, JPEG or WebP · max 3.3 MB</span>
                     </button>}
@@ -173,7 +173,7 @@ export function ScreenshotAnalyzePanel() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <SectionLabel>Collective market verdict</SectionLabel>
-              <div className={\`mt-1 text-2xl font-extrabold tracking-tight \${verdictClass}\`}>{analysis.verdict}</div>
+              <div className={`mt-1 text-2xl font-extrabold tracking-tight ${verdictClass}`}>{analysis.verdict}</div>
               <p className="mt-1 max-w-[52ch] text-[11px] leading-relaxed text-ink-secondary">{analysis.thesis}</p>
             </div>
             <div className="rounded-lg border border-outline bg-inset px-3 py-2 text-center">
@@ -194,7 +194,7 @@ export function ScreenshotAnalyzePanel() {
               return <div key={item.timeframe} className="rounded-lg border border-outline bg-panel/50 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2"><span className="grid size-6 place-items-center rounded-md bg-inset text-[10px] font-bold text-ink-secondary">{index + 1}</span><span className="text-[12px] font-bold text-ink">{item.timeframe}</span></div>
-                  <span className={\`inline-flex items-center gap-1 text-[10px] font-bold \${bullish ? "text-bull" : bearish ? "text-bear" : "text-ink-secondary"}\`}>{bullish ? <TrendingUp size={13}/> : bearish ? <TrendingDown size={13}/> : <Minus size={13}/>} {item.bias}</span>
+                  <span className={`inline-flex items-center gap-1 text-[10px] font-bold ${bullish ? "text-bull" : bearish ? "text-bear" : "text-ink-secondary"}`}>{bullish ? <TrendingUp size={13}/> : bearish ? <TrendingDown size={13}/> : <Minus size={13}/>} {item.bias}</span>
                 </div>
                 <p className="mt-2 text-[11px] leading-relaxed text-ink-secondary">{item.reading}</p>
               </div>;
@@ -225,7 +225,7 @@ export function ScreenshotAnalyzePanel() {
                 <div><span className="text-ink-tertiary">VAH</span><div className="font-semibold text-ink">{price(reading.vah)}</div></div>
                 <div><span className="text-ink-tertiary">VAL</span><div className="font-semibold text-ink">{price(reading.val)}</div></div>
               </div>
-              <div className="mt-2 flex justify-between gap-2 text-[9px] text-ink-secondary"><span>Bid pressure {reading.bidPressurePct == null ? "—" : \`\${reading.bidPressurePct.toFixed(1)}%\`}</span><span>Ask pressure {reading.askPressurePct == null ? "—" : \`\${reading.askPressurePct.toFixed(1)}%\`}</span></div>
+              <div className="mt-2 flex justify-between gap-2 text-[9px] text-ink-secondary"><span>Bid pressure {reading.bidPressurePct == null ? "—" : `${reading.bidPressurePct.toFixed(1)}%`}</span><span>Ask pressure {reading.askPressurePct == null ? "—" : `${reading.askPressurePct.toFixed(1)}%`}</span></div>
             </div>)}
           </div>
           <p className="text-[10px] leading-relaxed text-ink-secondary">{analysis.orderFlow}</p>
