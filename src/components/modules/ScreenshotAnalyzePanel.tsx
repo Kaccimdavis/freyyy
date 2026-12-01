@@ -6,6 +6,13 @@ import { Button, ErrorBanner, SectionLabel } from "@/components/ui/primitives";
 
 const TIMEFRAMES = ["4h", "1h", "15m", "5m"] as const;
 const FRAME_OPTIONS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"] as const;
+const MARKET_OPTIONS = [
+  { group: "Gold", items: [{ symbol: "XAUUSD", label: "XAUUSD — Gold" }] },
+  { group: "Forex", items: [{ symbol: "EURUSD", label: "EURUSD — Euro / US Dollar" }, { symbol: "GBPUSD", label: "GBPUSD — British Pound / US Dollar" }, { symbol: "USDJPY", label: "USDJPY — US Dollar / Japanese Yen" }] },
+  { group: "Crypto", items: [{ symbol: "BTCUSD", label: "BTCUSD — Bitcoin" }, { symbol: "ETHUSD", label: "ETHUSD — Ethereum" }, { symbol: "SOLUSD", label: "SOLUSD — Solana" }, { symbol: "XRPUSD", label: "XRPUSD — XRP" }] },
+  { group: "Indices", items: [{ symbol: "US500", label: "US500 — S&P 500" }, { symbol: "NAS100", label: "NAS100 — Nasdaq 100" }, { symbol: "US30", label: "US30 — Dow Jones 30" }] },
+] as const;
+
 type Frame = (typeof FRAME_OPTIONS)[number];
 type Chart = { name: string; data: string };
 type Reading = {
@@ -27,7 +34,6 @@ type BatchResult = {
   analysis: Analysis; readings: Reading[]; source: string; dataAgeMs: number;
   orderBookStatus: string; generatedAt: string;
 };
-type ChartHistory = { id: string; createdAt: string; frames: Frame[]; charts: Partial<Record<Frame, Chart>> };
 
 function price(value: number | null | undefined) {
   return value == null || !Number.isFinite(value) || value === 0 ? "—" : value.toFixed(2);
@@ -62,7 +68,6 @@ export function ScreenshotAnalyzePanel() {
   const [market, setMarket] = useState("XAUUSD");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BatchResult | null>(null);
-  const [chartHistory, setChartHistory] = useState<ChartHistory[]>([]);
   const [error, setError] = useState("");
   const refs = useRef<Partial<Record<number, HTMLInputElement | null>>>({});
 
@@ -104,7 +109,6 @@ export function ScreenshotAnalyzePanel() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
-      setChartHistory(previous => [{ id: `${Date.now()}`, createdAt: new Date().toLocaleString(), frames: [...slotFrames], charts: { ...charts } }, ...previous].slice(0, 10));
       setResult(data as BatchResult);
     } catch (e) { setError(e instanceof Error ? e.message : "Combined chart analysis failed."); }
     finally { setBusy(false); }
@@ -131,11 +135,11 @@ export function ScreenshotAnalyzePanel() {
         <div className="space-y-2">
           <label htmlFor="analysis-market" className="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Market</label>
           <select id="analysis-market" value={market} onChange={event => { setMarket(event.target.value); setResult(null); }} className="w-full rounded-xl border border-outline bg-inset px-3 py-3 text-[13px] font-semibold text-ink outline-none focus:border-accent">
-            <option value="XAUUSD">XAU/USD — Gold · Liquid market (Hyperliquid)</option>
+            {MARKET_OPTIONS.map(group => <optgroup key={group.group} label={group.group}>{group.items.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}</optgroup>)}
           </select>
           <div className="flex flex-wrap gap-2 pt-0.5">
-            <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">GOLD</span>
-            <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">LIQUID · DOM BOOK</span>
+            <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">{market === "XAUUSD" ? "PRIMARY MARKET" : MARKET_OPTIONS.find(group => group.items.some(item => item.symbol === market))?.group.toUpperCase()}</span>
+            {market === "XAUUSD" && <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">LIVE ORDER BOOK</span>}
           </div>
         </div>
 
@@ -172,24 +176,6 @@ export function ScreenshotAnalyzePanel() {
         </Button>
         <p className="text-center text-[10px] text-ink-tertiary">{uploadedCount} of 4 charts uploaded · Each chart uses its selected timeframe.</p>
       </section>
-
-      {chartHistory.length > 0 && <details className="freyr-panel group p-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-semibold text-ink">
-          <span>Past analyzed charts <span className="ml-1 text-ink-tertiary">({chartHistory.length})</span></span>
-          <span className="text-ink-tertiary transition-transform group-open:rotate-180">⌄</span>
-        </summary>
-        <div className="mt-3 space-y-3">
-          {chartHistory.map(item => <div key={item.id} className="rounded-lg border border-outline bg-panel/50 p-2.5">
-            <div className="mb-2 text-[10px] text-ink-secondary">{item.createdAt}</div>
-            <div className="grid grid-cols-2 gap-2">
-              {item.frames.map(frame => item.charts[frame] && <div key={frame} className="min-w-0">
-                <div className="mb-1 text-[9px] font-bold uppercase text-ink-secondary">{frame}</div>
-                <img src={item.charts[frame]!.data} alt={`${frame} analyzed chart`} className="h-20 w-full rounded bg-black object-contain" />
-              </div>)}
-            </div>
-          </div>)}
-        </div>
-      </details>}
 
       <aside className="rounded-lg border border-outline bg-panel/60 p-3">
         <div className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">Analysis tip</div>
