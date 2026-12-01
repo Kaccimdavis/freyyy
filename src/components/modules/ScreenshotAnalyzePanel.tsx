@@ -124,34 +124,41 @@ export function ScreenshotAnalyzePanel() {
       <header className="space-y-1">
         <SectionLabel>FREYR · MARKET INTELLIGENCE</SectionLabel>
         <h1 className="text-xl font-bold tracking-tight text-ink">Chart Analysis</h1>
-        <p className="text-[12px] leading-relaxed text-ink-secondary">Read four charts together. Freyr combines the higher-timeframe structure with lower-timeframe execution evidence into one market assessment.</p>
+        <p className="text-[12px] leading-relaxed text-ink-secondary">Choose a market, add a chart per timeframe and get a top-down read with entry, stop and targets.</p>
       </header>
 
-      <section className="freyr-panel space-y-3 p-4 sm:p-5">
-        <div>
-          <label htmlFor="analysis-market" className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Select market</label>
-          <select id="analysis-market" value={market} onChange={event => { setMarket(event.target.value); setResult(null); }} className="w-full rounded-lg border border-outline bg-inset px-3 py-2.5 text-[13px] font-semibold text-ink outline-none focus:border-accent">
-            <option value="XAUUSD">XAUUSD · Gold</option>
+      <section className="freyr-panel space-y-4 p-4 sm:p-5">
+        <div className="space-y-2">
+          <label htmlFor="analysis-market" className="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Market</label>
+          <select id="analysis-market" value={market} onChange={event => { setMarket(event.target.value); setResult(null); }} className="w-full rounded-xl border border-outline bg-inset px-3 py-3 text-[13px] font-semibold text-ink outline-none focus:border-accent">
+            <option value="XAUUSD">XAU/USD — Gold · Liquid market (Hyperliquid)</option>
           </select>
-          <p className="mt-1 text-[10px] text-ink-tertiary">Gold is the market currently connected to the hosted ModFlow analysis feed.</p>
+          <div className="flex flex-wrap gap-2 pt-0.5">
+            <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">GOLD</span>
+            <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">LIQUID · DOM BOOK</span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4">
           {slotFrames.map((frame, slot) => {
             const chart = charts[frame];
             return (
-              <div key={slot} className="freyr-inset min-w-0 space-y-2 p-2 sm:p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={`analysis-timeframe-${slot}`} className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Chart {slot + 1} · Timeframe</label>
-                  {chart && <button type="button" aria-label={`Remove chart ${slot + 1}`} className="rounded-md p-1.5 text-ink-secondary hover:bg-panel" onClick={() => { setCharts(p => ({ ...p, [frame]: undefined })); setResult(null); }}><X size={14} /></button>}
+              <div key={slot} className="min-w-0 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <select id={`analysis-timeframe-${slot}`} aria-label={`Chart ${slot + 1} timeframe`} value={frame} onChange={event => changeFrame(slot, event.target.value as Frame)} className="w-full rounded-xl border border-outline bg-inset px-3 py-3 text-[12px] font-semibold text-ink outline-none focus:border-accent">
+                    {FRAME_OPTIONS.map(option => <option key={option} value={option}>{option.toUpperCase()}</option>)}
+                  </select>
+                  {chart && <button type="button" aria-label={`Remove ${frame} chart`} className="shrink-0 rounded-lg border border-outline p-2.5 text-ink-secondary hover:bg-panel" onClick={() => { setCharts(p => ({ ...p, [frame]: undefined })); setResult(null); }}><X size={14} /></button>}
                 </div>
-                <select id={`analysis-timeframe-${slot}`} value={frame} onChange={event => changeFrame(slot, event.target.value as Frame)} className="w-full rounded-md border border-outline bg-panel px-2.5 py-2 text-[12px] font-bold text-ink outline-none focus:border-accent">
-                  {FRAME_OPTIONS.map(option => <option key={option} value={option}>{option.toUpperCase()}</option>)}
-                </select>
                 {chart
-                  ? <><img src={chart.data} alt={`${frame} uploaded chart`} className="h-24 w-full rounded-lg bg-black object-contain sm:h-28" /><p className="truncate text-[10px] text-ink-tertiary">{chart.name}</p></>
-                  : <button type="button" className="freyr-analysis-tile flex min-h-24 w-full flex-col items-center justify-center gap-1.5 px-1 sm:min-h-28" onClick={() => refs.current[slot]?.click()}>
-                      <ImagePlus size={22} /><span className="text-[11px] font-medium">Upload {frame.toUpperCase()}</span><span className="text-center text-[9px] text-ink-secondary">PNG, JPEG or WebP</span>
+                  ? <div className="freyr-analysis-tile min-w-0 space-y-2 p-2">
+                      <img src={chart.data} alt={`${frame} uploaded chart`} className="h-28 w-full rounded-lg bg-black object-contain sm:h-36" />
+                      <p className="truncate text-center text-[10px] text-ink-tertiary">{chart.name}</p>
+                    </div>
+                  : <button type="button" className="freyr-analysis-tile flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl px-1 sm:min-h-44" onClick={() => refs.current[slot]?.click()}>
+                      <span className="grid size-14 place-items-center rounded-full border border-outline bg-panel text-accent"><ImagePlus size={23} /></span>
+                      <span className="text-[12px] font-semibold">Add {frame.toUpperCase()}</span>
+                      <span className="text-center text-[9px] text-ink-secondary">PNG, JPEG or WebP · max 3.3 MB</span>
                     </button>}
                 <input ref={node => { refs.current[slot] = node; }} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void choose(slot, event.target.files?.[0]); event.currentTarget.value = ""; }} />
               </div>
