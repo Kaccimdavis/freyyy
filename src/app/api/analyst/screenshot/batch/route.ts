@@ -22,7 +22,7 @@ function aggregate(candles: Awaited<ReturnType<typeof fetchModFlowAnalysisMarket
     const t = Math.floor(c.timestamp_ms / frame) * frame;
     if (t + frame > now) continue;
     const old = buckets.get(t);
-    if (old) { old.high = Math.max(old.high, c.high); old.low = Math.min(old.low, c.low); old.close = c.close; old.volume += c.volume; old.buyVolume += c.buy_volume; old.sellVolume += c.sell_volume; old.count++; }
+    if (old) { old.high = Math.max(old.high, c.high); old.low = Math.min(old.low, c.low); old.close = c.close; old.volume += c.volume; old.buyVolume = (old.buyVolume ?? 0) + c.buy_volume; old.sellVolume = (old.sellVolume ?? 0) + c.sell_volume; old.count++; }
     else buckets.set(t, { time: t, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume, buyVolume: c.buy_volume, sellVolume: c.sell_volume, count: 1 });
   }
   const expected = frame / 60000;
