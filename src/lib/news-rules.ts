@@ -76,6 +76,6 @@ export function scoreNewsReaction(candles: ReadonlyMap<number, Candle>, releaseA
   const after = closeAtOrBefore(end);
   if (before === undefined || after === undefined || !Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after <= 0) return null;
   const movePct = ((after - before) / before) * 100;
-  const outcome = Math.abs(movePct) <= FLAT_THRESHOLD_PCT ? "FLAT" : ((direction === "BUY") === (movePct > 0) ? "MATCHED" : "OPPOSITE");
+  const outcome = Math.abs(movePct) <= FLAT_THRESHOLD_PCT ? "NO_CALL" : ((direction === "BUY") === (movePct > 0) ? "MATCHED" : "OPPOSITE");
   return { outcome, movePct } as const;
 }
