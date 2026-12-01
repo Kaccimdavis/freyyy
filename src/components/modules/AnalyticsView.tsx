@@ -95,8 +95,21 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
   const summary = useMemo(() => summarizePerformance(filtered), [filtered]);
   const points = useMemo(() => {
     let accumulated = 0;
-    return [{ time: null, value: 0 }, ...[...filtered].reverse().map((entry) => ({ time: entry.tradedAt, value: accumulated += entry.pnlAmount }))];
-  }, [filtered]);
+    let activeMonth = "";
+    const curve: Point[] = [{ time: null, value: 0 }];
+    for (const entry of [...filtered].reverse()) {
+      const entryMonth = calendarDay(entry.tradedAt, timezone).slice(0, 7);
+      if (activeMonth && entryMonth !== activeMonth) {
+        // Start each calendar month from zero without changing all-time P&L totals.
+        accumulated = 0;
+        curve.push({ time: null, value: 0 });
+      }
+      activeMonth = entryMonth;
+      accumulated += entry.pnlAmount;
+      curve.push({ time: entry.tradedAt, value: accumulated });
+    }
+    return curve;
+  }, [filtered, timezone]);
 
   return <div className="freyr-primary-view">
     <PageHero title="History" description="Journal performance by month, week or custom range." actions={navigation} />
