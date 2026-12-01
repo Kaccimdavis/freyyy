@@ -5,6 +5,7 @@ import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, users } from "@/db/schema";
 import { fetchModFlowSignals } from "@/lib/modflow-client";
+import { shouldFailModFlowScan } from "@/lib/signal-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -270,7 +271,18 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const deliveryFailed = pushFailed > 0 || (rejected.USER_DELIVERY_ERROR ?? 0) > 0;
+    // Signal rows are committed before push delivery. A failed browser push remains in
+    // pushDeliveries for its own retry path and must not cause ModFlow to replay the scan.
+    const deliveryFailed = shouldFailModFlowScan(rejected);
+    console.info("ModFlow signal scan completed", {
+      scanned,
+      modflowEvents: freshEvents.length,
+      published,
+      pushDelivered,
+      pushFailed,
+      rejected,
+      deliveryFailed,
+    });
     return NextResponse.json({
       ok: !deliveryFailed,
       engine: "modflow",
