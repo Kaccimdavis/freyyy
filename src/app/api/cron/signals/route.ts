@@ -148,7 +148,14 @@ export async function GET(req: NextRequest) {
   try {
     const result = await lock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [741852964]);
     acquired = result.rows[0]?.locked === true;
-    if (!acquired) return NextResponse.json({ ok: false, skipped: "SCAN_ALREADY_RUNNING", scanned: 0, published: 0 }, { status: 503 });
+    if (!acquired) {
+      console.warn("ModFlow signal scan skipped: advisory lock is already held");
+      return NextResponse.json(
+        { ok: false, skipped: "SCAN_ALREADY_RUNNING", scanned: 0, published: 0 },
+        { status: 503, headers: { "Retry-After": "10" } },
+      );
+    }
+    console.info("ModFlow signal scan acquired advisory lock");
 
     // ModFlow is the only scanner and decision engine. An unavailable, stale, malformed,
     // or unauthenticated response stops publication; Freyr never falls back to local analysis.
