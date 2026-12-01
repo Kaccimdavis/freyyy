@@ -27,6 +27,7 @@ type BatchResult = {
   analysis: Analysis; readings: Reading[]; source: string; dataAgeMs: number;
   orderBookStatus: string; generatedAt: string;
 };
+type ChartHistory = { id: string; createdAt: string; frames: Frame[]; charts: Partial<Record<Frame, Chart>> };
 
 function price(value: number | null | undefined) {
   return value == null || !Number.isFinite(value) || value === 0 ? "—" : value.toFixed(2);
@@ -61,6 +62,7 @@ export function ScreenshotAnalyzePanel() {
   const [market, setMarket] = useState("XAUUSD");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BatchResult | null>(null);
+  const [chartHistory, setChartHistory] = useState<ChartHistory[]>([]);
   const [error, setError] = useState("");
   const refs = useRef<Partial<Record<number, HTMLInputElement | null>>>({});
 
@@ -102,6 +104,7 @@ export function ScreenshotAnalyzePanel() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
+      setChartHistory(previous => [{ id: `${Date.now()}`, createdAt: new Date().toLocaleString(), frames: [...slotFrames], charts: { ...charts } }, ...previous].slice(0, 10));
       setResult(data as BatchResult);
     } catch (e) { setError(e instanceof Error ? e.message : "Combined chart analysis failed."); }
     finally { setBusy(false); }
@@ -133,11 +136,11 @@ export function ScreenshotAnalyzePanel() {
           <p className="mt-1 text-[10px] text-ink-tertiary">Gold is the market currently connected to the hosted ModFlow analysis feed.</p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
           {slotFrames.map((frame, slot) => {
             const chart = charts[frame];
             return (
-              <div key={slot} className="freyr-inset min-w-0 space-y-2.5 p-3">
+              <div key={slot} className="freyr-inset min-w-0 space-y-2 p-2 sm:p-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor={`analysis-timeframe-${slot}`} className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Chart {slot + 1} · Timeframe</label>
                   {chart && <button type="button" aria-label={`Remove chart ${slot + 1}`} className="rounded-md p-1.5 text-ink-secondary hover:bg-panel" onClick={() => { setCharts(p => ({ ...p, [frame]: undefined })); setResult(null); }}><X size={14} /></button>}
@@ -146,9 +149,9 @@ export function ScreenshotAnalyzePanel() {
                   {FRAME_OPTIONS.map(option => <option key={option} value={option}>{option.toUpperCase()}</option>)}
                 </select>
                 {chart
-                  ? <><img src={chart.data} alt={`${frame} uploaded chart`} className="h-36 w-full rounded-lg bg-black object-contain" /><p className="truncate text-[10px] text-ink-tertiary">{chart.name}</p></>
-                  : <button type="button" className="freyr-analysis-tile flex min-h-36 w-full flex-col items-center justify-center gap-2" onClick={() => refs.current[slot]?.click()}>
-                      <ImagePlus size={22} /><span className="text-[12px] font-medium">Upload {frame.toUpperCase()} chart</span><span className="text-[10px] text-ink-secondary">PNG, JPEG or WebP · max 3.3 MB</span>
+                  ? <><img src={chart.data} alt={`${frame} uploaded chart`} className="h-24 w-full rounded-lg bg-black object-contain sm:h-28" /><p className="truncate text-[10px] text-ink-tertiary">{chart.name}</p></>
+                  : <button type="button" className="freyr-analysis-tile flex min-h-24 w-full flex-col items-center justify-center gap-1.5 px-1 sm:min-h-28" onClick={() => refs.current[slot]?.click()}>
+                      <ImagePlus size={22} /><span className="text-[11px] font-medium">Upload {frame.toUpperCase()}</span><span className="text-center text-[9px] text-ink-secondary">PNG, JPEG or WebP</span>
                     </button>}
                 <input ref={node => { refs.current[slot] = node; }} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void choose(slot, event.target.files?.[0]); event.currentTarget.value = ""; }} />
               </div>
@@ -162,6 +165,24 @@ export function ScreenshotAnalyzePanel() {
         </Button>
         <p className="text-center text-[10px] text-ink-tertiary">{uploadedCount} of 4 charts uploaded · Each chart uses its selected timeframe.</p>
       </section>
+
+      {chartHistory.length > 0 && <details className="freyr-panel group p-3">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-semibold text-ink">
+          <span>Past analyzed charts <span className="ml-1 text-ink-tertiary">({chartHistory.length})</span></span>
+          <span className="text-ink-tertiary transition-transform group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="mt-3 space-y-3">
+          {chartHistory.map(item => <div key={item.id} className="rounded-lg border border-outline bg-panel/50 p-2.5">
+            <div className="mb-2 text-[10px] text-ink-secondary">{item.createdAt}</div>
+            <div className="grid grid-cols-2 gap-2">
+              {item.frames.map(frame => item.charts[frame] && <div key={frame} className="min-w-0">
+                <div className="mb-1 text-[9px] font-bold uppercase text-ink-secondary">{frame}</div>
+                <img src={item.charts[frame]!.data} alt={`${frame} analyzed chart`} className="h-20 w-full rounded bg-black object-contain" />
+              </div>)}
+            </div>
+          </div>)}
+        </div>
+      </details>}
 
       <aside className="rounded-lg border border-outline bg-panel/60 p-3">
         <div className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">Analysis tip</div>
