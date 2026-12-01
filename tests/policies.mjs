@@ -56,7 +56,7 @@ test("news outcomes use completed closes at both reaction-window boundaries", ()
   bars.delete(end - REACTION_BAR_MS);
   assert.equal(scoreNewsReaction(bars, release, "BUY", end), null);
   bars.set(end - REACTION_BAR_MS, { close: 3701 });
-  assert.equal(scoreNewsReaction(bars, release, "BUY", end).outcome, "FLAT");
+  assert.equal(scoreNewsReaction(bars, release, "BUY", end).outcome, "NO_CALL");
 });
 
 test("weekly performance notifications are scheduled in Kampala local time", () => {
