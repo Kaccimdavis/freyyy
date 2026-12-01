@@ -170,7 +170,11 @@ export async function GET(req: NextRequest) {
         [741852964],
       );
       for (const holder of holders.rows) {
-        if (!shouldReapStaleScanLock(holder)) continue;
+        if (!shouldReapStaleScanLock({
+          state: holder.state,
+          stateAgeSeconds: holder.state_age_seconds,
+          queryAgeSeconds: holder.query_age_seconds,
+        })) continue;
         const terminated = await lock.query<{ terminated: boolean }>(
           "SELECT pg_terminate_backend($1) AS terminated",
           [holder.pid],
