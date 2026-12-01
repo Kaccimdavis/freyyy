@@ -16,7 +16,7 @@ export async function publishScheduledPredictions() {
       if (event.currency.trim().toUpperCase() !== "USD" || (event.impact !== "High" && event.impact !== "Medium")) return [];
       const direction = predictionFor(event) ?? "NO_CALL";
       // The upstream index can change on refresh. Use the release identity instead.
-      const eventKey = `${event.currency}:${event.dateIso.slice(0, 10)}:${event.title.trim().toLowerCase().replace(/\\s+/g, " ")}`;
+      const eventKey = `${event.currency}:${event.dateIso.slice(0, 10)}:${event.title.trim().toLowerCase().replace(/\s+/g, " ")}`;
       return [{ eventKey, title: event.title, currency: event.currency, impact: event.impact, direction,
         forecast: event.forecast, previous: event.previous, releaseAt: new Date(event.timestamp), publishedAt: now,
         outcome: direction === "NO_CALL" ? "NO_CALL" : "PENDING",
