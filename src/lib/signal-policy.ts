@@ -33,6 +33,16 @@ export function shouldFailModFlowScan(rejected: Record<string, number>) {
   return (rejected.USER_DELIVERY_ERROR ?? 0) > 0;
 }
 
+export function shouldReapStaleScanLock(holder: {
+  state: string | null;
+  stateAgeSeconds: number | null;
+  queryAgeSeconds: number | null;
+}) {
+  // The route's maxDuration is 60 seconds. A lock held beyond 120 seconds cannot
+  // belong to a healthy invocation and may be left behind by a timed-out function.
+  return (holder.stateAgeSeconds ?? 0) >= 120 || (holder.queryAgeSeconds ?? 0) >= 120;
+}
+
 export function isExampleSignal(signal: { fingerprint: string; dataStatus: string }) {
   return signal.fingerprint.startsWith("seed-") || signal.dataStatus === "SIMULATED";
 }
