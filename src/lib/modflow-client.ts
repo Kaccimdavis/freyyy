@@ -55,13 +55,13 @@ function requiredEnv(name: string): string {
 }
 
 export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
-  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\\/+$/, "");
   const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = randomUUID();
-  const canonical = `${timestamp}\n${nonce}\nGET\n/v1/signals\n`;
+  const canonical = `${timestamp}\\n${nonce}\\nGET\\n/v1/signals\\n`;
   const signature = createHmac("sha256", secret).update(canonical).digest("hex");
 
   const response = await fetch(`${baseUrl}/v1/signals`, {
@@ -92,7 +92,7 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
   }
   const contentHash = createHash("sha256").update(rawBody, "utf8").digest("hex");
   if (contentHash !== responseHash) throw new Error("ModFlow response content hash mismatch");
-  const responseCanonical = `${timestamp}\n${nonce}\nGET\n/v1/signals\n${contentHash}\n`;
+  const responseCanonical = `${timestamp}\\n${nonce}\\nGET\\n/v1/signals\\n${contentHash}\\n`;
   const expectedResponseSignature = createHmac("sha256", secret).update(responseCanonical).digest();
   const suppliedResponseSignature = Buffer.from(responseSignature, "hex");
   if (suppliedResponseSignature.length !== expectedResponseSignature.length ||
@@ -154,14 +154,14 @@ export interface ModFlowAnalysisMarketData {
 }
 
 export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisMarketData> {
-  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\\/+$/, "");
   const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("FREYR_MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
   const path = "/v1/analysis/market-data";
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = randomUUID();
-  const canonical = `${timestamp}\n${nonce}\nGET\n${path}\n`;
+  const canonical = `${timestamp}\\n${nonce}\\nGET\\n${path}\\n`;
   const signature = createHmac("sha256", secret).update(canonical).digest("hex");
   const response = await fetch(`${baseUrl}${path}`, {
     method: "GET",
@@ -174,7 +174,10 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
     cache: "no-store",
     signal: AbortSignal.timeout(35_000),
   });
-  if (!response.ok) throw new Error(`ModFlow market-data request failed (${response.status})`);
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`ModFlow market-data request failed (${response.status}): ${detail.slice(0, 240)}`);
+  }
 
   const rawBody = await response.text();
   const responseTimestamp = response.headers.get("x-modflow-timestamp");
@@ -187,7 +190,7 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
   }
   const contentHash = createHash("sha256").update(rawBody, "utf8").digest("hex");
   if (contentHash !== responseHash) throw new Error("ModFlow market-data content hash mismatch");
-  const responseCanonical = `${timestamp}\n${nonce}\nGET\n${path}\n${contentHash}\n`;
+  const responseCanonical = `${timestamp}\\n${nonce}\\nGET\\n${path}\\n${contentHash}\\n`;
   const expected = createHmac("sha256", secret).update(responseCanonical).digest();
   const supplied = Buffer.from(responseSignature, "hex");
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
