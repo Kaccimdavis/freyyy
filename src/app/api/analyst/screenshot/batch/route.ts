@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import sharp from "sharp";
 import { getActiveUser } from "@/lib/auth";
 import { fetchModFlowAnalysisMarketData } from "@/lib/modflow-client";
 import { runModFlowAnalysis } from "@/lib/engines/modflow";
@@ -13,7 +12,7 @@ export const maxDuration = 60;
 
 const frames = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"] as const;
 const ms: Record<(typeof frames)[number], number> = { "1m": 60000, "3m": 180000, "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000, "2h": 7200000, "4h": 14400000, "1d": 86400000 };
-const Input = z.object({ symbol: z.literal("XAUUSD"), charts: z.array(z.object({ timeframe: z.enum(frames), imageDataUrl: z.string().max(4400035) })).length(4) });
+const Input = z.object({ symbol: z.literal("XAUUSD"), charts: z.array(z.object({ timeframe: z.enum(frames), imageDataUrl: z.string().max(4400035).optional() })).length(4) });
 
 function aggregate(candles: Awaited<ReturnType<typeof fetchModFlowAnalysisMarketData>>["candles"], timeframe: (typeof frames)[number], now: number): Candle[] {
   const frame = ms[timeframe];
@@ -36,55 +35,74 @@ export async function POST(req: NextRequest) {
     if (Number(req.headers.get("content-length")) > 14_000_000) return NextResponse.json({ error: "Combined upload is too large. Keep each screenshot under 3.3 MB." }, { status: 413 });
     const parsed = Input.safeParse(await req.json().catch(() => null));
     if (!parsed.success || new Set(parsed.data?.charts.map(x => x.timeframe)).size !== 4) return NextResponse.json({ error: "Choose four different supported timeframes and upload one screenshot for each." }, { status: 400 });
-    const apiKey = process.env.OPENAI_API_KEY?.trim();
-    if (!apiKey) return NextResponse.json({ error: "OpenAI API is not configured on Freyr. Combined chart analysis cannot run." }, { status: 503 });
-
     const selectedFrames = parsed.data.charts.map(chart => chart.timeframe);
-    const images: Array<{ timeframe: string; data: string }> = [];
-    for (const chart of parsed.data.charts) {
-      const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(chart.imageDataUrl);
-      if (!match) return NextResponse.json({ error: `Invalid ${chart.timeframe.toUpperCase()} screenshot.` }, { status: 400 });
-      const raw = Buffer.from(match[2], "base64");
-      if (raw.length > 3_300_000) return NextResponse.json({ error: "Each screenshot must be under 3.3 MB." }, { status: 413 });
-      const meta = await sharp(raw, { limitInputPixels: 16_000_000 }).metadata();
-      if (!meta.width || meta.width < 80 || !meta.height || meta.height < 60 || (meta.pages ?? 1) > 1) return NextResponse.json({ error: `Unreadable ${chart.timeframe.toUpperCase()} screenshot.` }, { status: 400 });
-      const clean = await sharp(raw).autoOrient().resize({ width: 1800, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
-      images.push({ timeframe: chart.timeframe, data: `data:image/webp;base64,${clean.toString("base64")}` });
-    }
-
-    // One authenticated pull from the hosted ModFlow engine supplies the common market snapshot.
+    // Screenshots are optional reference uploads only. All conclusions come from verified candles and deterministic engines.
     const live = await fetchModFlowAnalysisMarketData();
-    if (live.data_age_ms > 180000 || live.orderbook?.stale) return NextResponse.json({ error: "ModFlow market data or order book is stale. No combined analysis was produced." }, { status: 503 });
+    if (live.data_age_ms > 180000 || live.orderbook?.stale) return NextResponse.json({ error: "ModFlow market data or order book is stale. No analysis was produced." }, { status: 503 });
     const now = Date.now();
     const book = live.orderbook;
     const bids = book?.bids ?? [], asks = book?.asks ?? [];
     const bid = bids[0]?.price ?? 0, ask = asks[0]?.price ?? 0, mid = bid > 0 && ask > 0 ? (bid + ask) / 2 : 0;
-    const depth: OrderBookSnapshot = book && mid > 0 ? { symbol: "XAUUSD", providerSymbol: live.provider_symbol, source: live.source, status: "LIVE", timestamp: book.timestamp_ms, fetchedAt: new Date().toISOString(), bestBid: bid, bestAsk: ask, midPrice: mid, spread: ask-bid, spreadBps: (ask-bid)/mid*10000, bids: bids.map((x,i)=>({price:x.price,size:x.quantity,orders:1,cumulative:bids.slice(0,i+1).reduce((s,y)=>s+y.quantity,0),notional:x.price*x.quantity})), asks: asks.map((x,i)=>({price:x.price,size:x.quantity,orders:1,cumulative:asks.slice(0,i+1).reduce((s,y)=>s+y.quantity,0),notional:x.price*x.quantity})), totalBidVolume:bids.reduce((s,x)=>s+x.quantity,0), totalAskVolume:asks.reduce((s,x)=>s+x.quantity,0) } : { symbol:"XAUUSD",providerSymbol:live.provider_symbol,source:"Unavailable",status:"UNAVAILABLE",timestamp:now,fetchedAt:new Date().toISOString(),bestBid:0,bestAsk:0,midPrice:0,spread:0,spreadBps:0,bids:[],asks:[],totalBidVolume:0,totalAskVolume:0 };
+    const depth: OrderBookSnapshot = book && mid > 0 ? { symbol:"XAUUSD",providerSymbol:live.provider_symbol,source:live.source,status:"LIVE",timestamp:book.timestamp_ms,fetchedAt:new Date().toISOString(),bestBid:bid,bestAsk:ask,midPrice:mid,spread:ask-bid,spreadBps:(ask-bid)/mid*10000,bids:bids.map((x,i)=>({price:x.price,size:x.quantity,orders:1,cumulative:bids.slice(0,i+1).reduce((s,y)=>s+y.quantity,0),notional:x.price*x.quantity})),asks:asks.map((x,i)=>({price:x.price,size:x.quantity,orders:1,cumulative:asks.slice(0,i+1).reduce((s,y)=>s+y.quantity,0),notional:x.price*x.quantity})),totalBidVolume:bids.reduce((s,x)=>s+x.quantity,0),totalAskVolume:asks.reduce((s,x)=>s+x.quantity,0) } : { symbol:"XAUUSD",providerSymbol:live.provider_symbol,source:"Unavailable",status:"UNAVAILABLE",timestamp:now,fetchedAt:new Date().toISOString(),bestBid:0,bestAsk:0,midPrice:0,spread:0,spreadBps:0,bids:[],asks:[],totalBidVolume:0,totalAskVolume:0 };
     const readings = selectedFrames.map(timeframe => {
       const candles = aggregate(live.candles, timeframe, now);
-      if (candles.length < 15) throw new Error(`ModFlow has insufficient verified ${timeframe.toUpperCase()} candle history.`);
-      const flow = runModFlowAnalysis({ symbol:"XAUUSD", timeframe, candles, candleStatus:"LIVE", candleSource:live.source, orderBook:depth });
-      const structure = analyzeLiquidityAndStructure({ symbol:"XAUUSD", timeframe, candles });
-      return { timeframe, bars:candles.length, currentPrice:candles.at(-1)!.close, bias:flow.summary.bias, structure:structure.trend, structureBias:structure.structureBias, delta:flow.summary.sessionDelta, poc:flow.volumeProfile.poc, vah:flow.volumeProfile.vah, val:flow.volumeProfile.val, bidPressurePct:depth.status==="LIVE"?flow.summary.bidPressurePct:null, askPressurePct:depth.status==="LIVE"?flow.summary.askPressurePct:null, validationNotes:flow.validationNotes, levels:structure.levels.slice(0,10).map(x=>({label:x.label,kind:x.kind,price:x.price,side:x.side,swept:x.swept})), events:structure.events.slice(-8).map(x=>({type:x.type,direction:x.direction,price:x.price,detail:x.detail})), zones:structure.zones.slice(0,6).map(x=>({label:x.label,direction:x.direction,high:x.high,low:x.low,mitigated:x.mitigated})) };
+      if (candles.length < 30) throw new Error(`ModFlow has insufficient verified ${timeframe.toUpperCase()} candle history (need 30 completed bars).`);
+      const flow = runModFlowAnalysis({ symbol:"XAUUSD",timeframe,candles,candleStatus:"LIVE",candleSource:live.source,orderBook:depth });
+      const structure = analyzeLiquidityAndStructure({ symbol:"XAUUSD",timeframe,candles });
+      return { timeframe,bars:candles.length,currentPrice:candles.at(-1)!.close,bias:flow.summary.bias,setupConfirmation:flow.summary.setupConfirmation,structure:structure.trend,structureBias:structure.structureBias,delta:flow.summary.sessionDelta,cvdSlope:flow.summary.cvdSlope,poc:flow.volumeProfile.poc,vah:flow.volumeProfile.vah,val:flow.volumeProfile.val,bidPressurePct:depth.status==="LIVE"?flow.summary.bidPressurePct:null,askPressurePct:depth.status==="LIVE"?flow.summary.askPressurePct:null,bookImbalancePct:depth.status==="LIVE"?flow.summary.bookImbalancePct:null,validationNotes:flow.validationNotes,levels:structure.levels.slice(0,12).map(x=>({label:x.label,kind:x.kind,price:x.price,side:x.side,swept:x.swept})),events:structure.events.slice(-12).map(x=>({type:x.type,direction:x.direction,price:x.price,detail:x.detail})),zones:structure.zones.slice(0,8).map(x=>({label:x.label,direction:x.direction,high:x.high,low:x.low,mitigated:x.mitigated})),flowEvents:flow.events.slice(-8).map(x=>({type:x.type,side:x.side,price:x.price,detail:x.detail}))};
     });
-    const visionInput = images.flatMap(x => [{ type:"input_text" as const, text:`This is the ${x.timeframe.toUpperCase()} XAUUSD chart. Analyze its visible price action, swing structure, trend, key levels, candle behaviour, chart annotations and relevant patterns. Do not assume unreadable values.` }, { type:"input_image" as const, detail:"high" as const, image_url:x.data }]);
-    const prompt = `You are Freyr's chart-vision analyst. Analyze these four XAUUSD screenshots together as ONE market assessment, not four independent recommendations. Combine the attached verified hosted-ModFlow readings. Timeframe hierarchy follows the user-selected order from highest to lowest: ${selectedFrames.map(x => x.toUpperCase()).join(" → ")}. The first selected timeframe sets macro bias, the second qualifies it, the third identifies the setup, and the fourth refines the trigger. Explicitly identify conflicts. The ModFlow readings are authoritative for measured order flow; screenshot observations are visual evidence. Never invent numeric prices. Use only supplied verified level prices/current prices for numeric trade levels. If no defensible setup exists, return NO TRADE and zero entry/SL/TP. Confidence is evidence strength, not probability of profit; cap it at 65 when HTF and LTF conflict or live order book is unavailable. A trade plan must have direction consistent with evidence, entry zone, stop, at least one target, invalidation and risk explanation. Explain why BUY or SELL. Do not claim order-flow metrics not present in supplied data. Return concise but substantive structured JSON.`;
-    const response = await fetch("https://api.openai.com/v1/responses", { method:"POST", cache:"no-store", signal:AbortSignal.timeout(45000), headers:{Authorization:`Bearer ${apiKey}`,"Content-Type":"application/json"}, body:JSON.stringify({ model:process.env.FREYR_CHART_VISION_MODEL || "gpt-6.1-terra", store:false, max_output_tokens:1800, instructions:prompt, input:[{role:"user",content:[{type:"input_text",text:`Verified live ModFlow market snapshot (source ${live.source}, age ${live.data_age_ms}ms, orderbook ${depth.status}):\n${JSON.stringify(readings)}\n\nReturn the single collective analysis for these four screenshots.`},...visionInput]}], text:{format:{type:"json_schema",name:"freyr_combined_analysis",strict:true,schema:{type:"object",additionalProperties:false,required:["verdict","confidence","thesis","timeframeAnalysis","orderFlow","entryZone","stopLoss","targets","invalidation","risk","executionPlan","noTradeReason"],properties:{verdict:{type:"string",enum:["BULLISH","BEARISH","NO TRADE"]},confidence:{type:"integer",minimum:0,maximum:100},thesis:{type:"string"},timeframeAnalysis:{type:"array",items:{type:"object",additionalProperties:false,required:["timeframe","bias","reading"],properties:{timeframe:{type:"string"},bias:{type:"string"},reading:{type:"string"}}}},orderFlow:{type:"string"},entryZone:{type:"object",additionalProperties:false,required:["low","high","reason"],properties:{low:{type:"number"},high:{type:"number"},reason:{type:"string"}}},stopLoss:{type:"number"},targets:{type:"array",items:{type:"object",additionalProperties:false,required:["label","price","reason"],properties:{label:{type:"string"},price:{type:"number"},reason:{type:"string"}}}},invalidation:{type:"string"},risk:{type:"string"},executionPlan:{type:"string"},noTradeReason:{type:"string"}}}}}}) });
-    if (!response.ok) { const detail = await response.text().catch(()=> ""); throw new Error(`OpenAI chart interpretation failed (${response.status}): ${detail.slice(0,220)}`); }
-    const payload = await response.json() as { output?: Array<{content?:Array<{type:string;text?:string}>}> };
-    const raw = payload.output?.flatMap(x=>x.content??[]).find(x=>x.type==="output_text")?.text;
-    if (!raw) throw new Error("OpenAI returned no combined chart interpretation.");
-    const result = JSON.parse(raw) as Record<string, any>;
-    const valid = ["BULLISH","BEARISH","NO TRADE"].includes(result.verdict) && Number.isInteger(result.confidence) && result.confidence>=0 && result.confidence<=100 && Array.isArray(result.timeframeAnalysis) && result.timeframeAnalysis.length===4;
-    if (!valid) throw new Error("Combined analysis failed output validation.");
-    if (result.verdict==="NO TRADE") { result.entryZone={low:0,high:0,reason:"No trade"}; result.stopLoss=0; result.targets=[]; }
-    else {
-      const prices=[result.entryZone?.low,result.entryZone?.high,result.stopLoss,...(result.targets??[]).map((x:any)=>x.price)];
-      if (prices.some((x:any)=>typeof x!=="number"||!Number.isFinite(x)||x<=0)) throw new Error("Analysis returned invalid trade prices.");
-      if (result.verdict==="BULLISH" && !(result.stopLoss < result.entryZone.low && result.targets.every((x:any)=>x.price>result.entryZone.high))) throw new Error("Bullish plan has inconsistent risk levels; rerun analysis.");
-      if (result.verdict==="BEARISH" && !(result.stopLoss > result.entryZone.high && result.targets.every((x:any)=>x.price<result.entryZone.low))) throw new Error("Bearish plan has inconsistent risk levels; rerun analysis.");
-    }
-    return NextResponse.json({ analysis:result, readings, market:"XAUUSD", source:live.source, dataAgeMs:live.data_age_ms, orderBookStatus:depth.status, generatedAt:new Date().toISOString() }, { headers:{"Cache-Control":"private, no-store"} });
+    const bull = readings.filter(x=>x.bias==="BULLISH" && x.structure!=="BEARISH").length;
+    const bear = readings.filter(x=>x.bias==="BEARISH" && x.structure!=="BULLISH").length;
+    const direction = bull>=3 ? "BULLISH" : bear>=3 ? "BEARISH" : "NO TRADE";
+    const aligned = direction==="BULLISH" ? bull : direction==="BEARISH" ? bear : 0;
+    const last = readings[readings.length-1];
+    const higher = readings.slice(0,2);
+    const lower = readings.slice(2);
+    const structureEvents = readings.flatMap(x=>x.events);
+    const sweeps = structureEvents.filter(x=>x.type==="SWEEP" || x.type==="STOP_HUNT");
+    const bos = structureEvents.filter(x=>x.type==="BOS" || x.type==="CHOCH");
+    const zones = readings.flatMap(x=>x.zones).filter(x=>!x.mitigated && x.direction===direction);
+    const orderFlowSupport = direction==="BULLISH" ? last.delta>0 && (last.bidPressurePct==null || last.bidPressurePct>50) : direction==="BEARISH" ? last.delta<0 && (last.askPressurePct==null || last.askPressurePct>50) : false;
+    const evidence = [
+      {label:"Multi-timeframe trend and structure alignment",points:aligned>=4?20:aligned===3?15:0,detail:`${aligned}/4 timeframes aligned`},
+      {label:"Higher-timeframe agreement",points:higher.every(x=>x.bias===direction && x.structure!== (direction==="BULLISH"?"BEARISH":"BULLISH"))?15:0,detail:"4H and 1H direction check"},
+      {label:"Break of structure / change of character",points:bos.some(x=>x.direction===direction)?15:0,detail:`${bos.filter(x=>x.direction===direction).length} matching BOS/CHOCH events`},
+      {label:"Liquidity sweep",points:sweeps.some(x=>x.direction===direction)?15:0,detail:`${sweeps.filter(x=>x.direction===direction).length} matching liquidity sweeps`},
+      {label:"Unmitigated supply/demand zone",points:zones.length?10:0,detail:`${zones.length} matching unmitigated zones`},
+      {label:"Order-flow confirmation",points:orderFlowSupport?15:0,detail:orderFlowSupport?"Delta and available book pressure support direction":"No directional order-flow confirmation"},
+      {label:"Volume-profile location",points:direction==="BULLISH"?(last.currentPrice>=last.poc?5:0):direction==="BEARISH"?(last.currentPrice<=last.poc?5:0):0,detail:"Price relative to point of control"},
+      {label:"Lower-timeframe agreement",points:lower.every(x=>x.bias===direction)?5:0,detail:"15M and execution timeframe agreement"},
+    ];
+    const confidence = direction==="NO TRADE" ? Math.min(49,Math.round(evidence.reduce((s,x)=>s+x.points,0))) : Math.min(95,evidence.reduce((s,x)=>s+x.points,0));
+    const currentPrice = last.currentPrice;
+    const ranges = live.candles.slice(-20).map(x=>x.high-x.low).filter(x=>x>0).sort((a,b)=>a-b);
+    const atrProxy = ranges.length ? ranges[Math.floor(ranges.length*0.7)] : currentPrice*0.001;
+    const matchingZone = zones.sort((a,b)=>Math.abs((a.high+a.low)/2-currentPrice)-Math.abs((b.high+b.low)/2-currentPrice))[0];
+    const entryMid = matchingZone ? (matchingZone.high+matchingZone.low)/2 : (last.poc>0?last.poc:currentPrice);
+    const entryHalf = Math.max(atrProxy*0.08,currentPrice*0.0001);
+    const entryLow = Math.min(entryMid-entryHalf,entryMid+entryHalf);
+    const entryHigh = Math.max(entryMid-entryHalf,entryMid+entryHalf);
+    const stop = direction==="BULLISH" ? Math.min(matchingZone?.low ?? currentPrice-atrProxy, currentPrice-atrProxy*1.2) : direction==="BEARISH" ? Math.max(matchingZone?.high ?? currentPrice+atrProxy,currentPrice+atrProxy*1.2) : 0;
+    const riskDistance = direction==="BULLISH" ? Math.max(entryHigh-stop,atrProxy) : direction==="BEARISH" ? Math.max(stop-entryLow,atrProxy) : 0;
+    const targetPrice = direction==="BULLISH" ? entryHigh+riskDistance*1.8 : direction==="BEARISH" ? entryLow-riskDistance*1.8 : 0;
+    const validSetup = direction!=="NO TRADE" && Number.isFinite(targetPrice) && targetPrice>0 && confidence>=65;
+    const verdict = validSetup ? direction : "NO TRADE";
+    const timeframeAnalysis = readings.map(x=>({timeframe:x.timeframe,bias:x.bias,reading:`Structure: ${x.structure}. ${x.structureBias}. Delta: ${x.delta.toFixed(2)}. POC: ${x.poc.toFixed(2)}.`}));
+    const analysis = {
+      verdict,confidence:validSetup?confidence:Math.min(confidence,49),
+      thesis:validSetup?`${verdict} setup derived from ${aligned}/4 aligned timeframe readings and ${evidence.filter(x=>x.points>0).length} confirmed evidence categories. This is a rule-based assessment, not a win probability.`:"No trade: the predefined multi-timeframe and evidence thresholds are not satisfied.",
+      timeframeAnalysis,
+      orderFlow:`ModFlow measured session delta ${last.delta.toFixed(2)}, CVD slope ${last.cvdSlope}, POC ${last.poc.toFixed(2)}, VAH ${last.vah.toFixed(2)} and VAL ${last.val.toFixed(2)}. Order book: ${depth.status}. ${last.validationNotes.join(" ")}`,
+      entryZone:validSetup?{low:entryLow,high:entryHigh,reason:matchingZone? `Midpoint of nearest unmitigated ${matchingZone.label} zone.`:"Volume-profile POC reference with ATR-based tolerance."}:{low:0,high:0,reason:"No trade"},
+      stopLoss:validSetup?stop:0,
+      targets:validSetup?[{label:"TP1 · 1.8R",price:targetPrice,reason:"Deterministic 1.8R target from calculated entry risk."}]:[],
+      invalidation:validSetup?`Setup invalidated by a completed candle beyond stop loss ${stop.toFixed(2)} or if the higher-timeframe structure changes against ${verdict}.`:"Wait for at least three aligned timeframe readings and minimum 65 evidence points.",
+      risk:validSetup?"Risk is defined by the calculated stop distance. Position size must be calculated from account risk; this analysis does not prescribe lot size.":"No entry is proposed; do not trade this assessment.",
+      executionPlan:validSetup?`Wait for price to revisit ${entryLow.toFixed(2)}–${entryHigh.toFixed(2)} and require the execution timeframe to retain ${verdict} structure before entry.`:"Stand aside until the rule-based conditions align.",
+      noTradeReason:validSetup?"":"Insufficient directional alignment, confluence or defensible risk levels.",
+      evidence,
+    };
+    return NextResponse.json({ analysis, readings, market:"XAUUSD", source:live.source, dataAgeMs:live.data_age_ms, orderBookStatus:depth.status, generatedAt:new Date().toISOString() }, { headers:{"Cache-Control":"private, no-store"} });
   } catch (error) {
     console.error("Combined screenshot analysis failed:", error);
     return NextResponse.json({ error:error instanceof Error?error.message:"Combined chart analysis failed." }, {status:500});
