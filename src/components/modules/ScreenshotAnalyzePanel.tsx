@@ -100,12 +100,12 @@ export function ScreenshotAnalyzePanel() {
   }
 
   async function analyzeAll() {
-    if (busy || !slotFrames.every(frame => charts[frame]?.data) || new Set(slotFrames).size !== 4) return;
+    if (busy || new Set(slotFrames).size !== 4) return;
     setBusy(true); setError(""); setResult(null);
     try {
       const response = await fetch("/api/analyst/screenshot/batch", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ symbol: market, charts: slotFrames.map(timeframe => ({ timeframe, imageDataUrl: charts[timeframe]!.data })) }),
+        body: JSON.stringify({ symbol: market, charts: slotFrames.map(timeframe => ({ timeframe })) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
@@ -128,7 +128,7 @@ export function ScreenshotAnalyzePanel() {
       <header className="space-y-1">
         <SectionLabel>FREYR · MARKET INTELLIGENCE</SectionLabel>
         <h1 className="text-xl font-bold tracking-tight text-ink">Chart Analysis</h1>
-        <p className="text-[12px] leading-relaxed text-ink-secondary">Choose a market, add a chart per timeframe and get a top-down read with entry, stop and targets.</p>
+        <p className="text-[12px] leading-relaxed text-ink-secondary">Choose four timeframes. Freyr calculates structure, liquidity, volume and order flow directly from verified market data — no AI interpretation or API credits.</p>
       </header>
 
       <section className="freyr-panel space-y-4 p-4 sm:p-5">
@@ -161,7 +161,7 @@ export function ScreenshotAnalyzePanel() {
                     </div>
                   : <button type="button" className="freyr-analysis-tile flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl px-1 sm:min-h-44" onClick={() => refs.current[slot]?.click()}>
                       <span className="grid size-14 place-items-center rounded-full border border-outline bg-panel text-accent"><ImagePlus size={23} /></span>
-                      <span className="text-[12px] font-semibold">Add {frame.toUpperCase()}</span>
+                      <span className="text-[12px] font-semibold">Optional {frame.toUpperCase()} reference</span>
                       <span className="text-center text-[9px] text-ink-secondary">PNG, JPEG or WebP · max 3.3 MB</span>
                     </button>}
                 <input ref={node => { refs.current[slot] = node; }} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void choose(slot, event.target.files?.[0]); event.currentTarget.value = ""; }} />
