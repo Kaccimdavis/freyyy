@@ -150,6 +150,13 @@ export interface ModFlowAnalysisMarketData {
   observed_at: number;
   data_age_ms: number;
   candles: Array<{ timestamp_ms: number; open: number; high: number; low: number; close: number; volume: number; buy_volume: number; sell_volume: number }>;
+  // Signed ModFlow indicator payload, validated before Freyr renders it.
+  indicators: {
+    vwap: { value: number | null; volume: number; quality: "actual" | "estimated" | "unavailable"; method: string; note: string; points: Array<{ timestamp_ms: number; vwap: number }> };
+    footprint: { trades: number; quality: "actual" | "estimated" | "unavailable"; method: string; levels: Array<{ price: number; buy_volume: number; sell_volume: number; delta: number; total_volume: number }> };
+    liquidity_heatmap: { count: number; quality: "actual" | "estimated" | "unavailable"; method: string; source: string; retention: string; stale_snapshots_excluded: number; snapshots: Array<{ timestamp_ms: number; bids: Array<{ price: number; size: number }>; asks: Array<{ price: number; size: number }> }> };
+    volume_profile: { levels: Array<{ price: number; volume: number }>; poc: number | null; vah: number | null; val: number | null; hvn: number[]; lvn: number[]; total_volume: number; quality: "actual" | "estimated" | "unavailable"; method: string; note: string };
+  };
   orderbook: { timestamp_ms: number; stale: boolean; bids: Array<{ price: number; quantity: number }>; asks: Array<{ price: number; quantity: number }> } | null;
 }
 
@@ -211,6 +218,17 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
       ![c.open, c.high, c.low, c.close, c.volume, c.buy_volume, c.sell_volume].every(Number.isFinite) ||
       c.open <= 0 || c.high < c.low || c.volume < 0 || c.buy_volume < 0 || c.sell_volume < 0)) {
     throw new Error("ModFlow returned malformed or insufficient candle history");
+  }
+  const indicators = data.indicators as ModFlowAnalysisMarketData["indicators"];
+  if (!indicators || !indicators.vwap || !indicators.footprint || !indicators.liquidity_heatmap || !indicators.volume_profile ||
+      !["actual", "estimated", "unavailable"].includes(indicators.vwap.quality) ||
+      !["actual", "estimated", "unavailable"].includes(indicators.footprint.quality) ||
+      !["actual", "estimated", "unavailable"].includes(indicators.liquidity_heatmap.quality) ||
+      !["actual", "estimated", "unavailable"].includes(indicators.volume_profile.quality) ||
+      !Array.isArray(indicators.vwap.points) || !Array.isArray(indicators.footprint.levels) ||
+      !Array.isArray(indicators.liquidity_heatmap.snapshots) || !Array.isArray(indicators.volume_profile.levels) ||
+      !Number.isFinite(indicators.liquidity_heatmap.count) || !Number.isFinite(indicators.volume_profile.total_volume)) {
+    throw new Error("ModFlow returned malformed or missing order-flow indicators");
   }
   const book = data.orderbook as ModFlowAnalysisMarketData["orderbook"];
   if (book !== null && (!book || typeof book !== "object" || typeof book.timestamp_ms !== "number" ||
