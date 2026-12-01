@@ -172,7 +172,7 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
       accept: "application/json",
     },
     cache: "no-store",
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(35_000),
   });
   if (!response.ok) throw new Error(`ModFlow market-data request failed (${response.status})`);
 
