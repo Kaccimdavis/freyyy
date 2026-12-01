@@ -67,6 +67,12 @@ export function ModFlowView({ timezone }: { timezone: string }) {
     return () => window.clearInterval(timer);
   }, [load]);
 
+  const heatmapSnapshots = indicators?.liquidity_heatmap.snapshots.slice(-5).reverse() ?? [];
+  const maxHeatmapSize = Math.max(1, ...heatmapSnapshots.flatMap((snapshot) => [
+    ...snapshot.bids.map((level) => level.size),
+    ...snapshot.asks.map((level) => level.size),
+  ]));
+
   if (loading) return <PanelSkeleton rows={4} />;
 
   return (
@@ -164,13 +170,19 @@ export function ModFlowView({ timezone }: { timezone: string }) {
                     <div className="mt-2 font-mono text-xl text-ink">{indicators.liquidity_heatmap.count} <span className="text-xs font-sans text-ink-secondary">snapshots</span></div>
                     <div className="mt-1 text-[10px] text-ink-tertiary">{indicators.liquidity_heatmap.retention}</div>
                     <div className="mt-2 space-y-1">
-                      {indicators.liquidity_heatmap.snapshots.slice(-5).reverse().map((snapshot) => {
+                      {heatmapSnapshots.map((snapshot) => {
                         const bid = snapshot.bids.reduce((best, level) => level.size > best.size ? level : best, { price: 0, size: 0 });
                         const ask = snapshot.asks.reduce((best, level) => level.size > best.size ? level : best, { price: 0, size: 0 });
-                        return <div key={snapshot.timestamp_ms} className="grid grid-cols-3 gap-2 font-mono text-[10px]">
-                          <span className="text-ink-tertiary">{new Date(snapshot.timestamp_ms).toLocaleTimeString("en-GB", { timeZone: timezone })}</span>
-                          <span className="text-bull">Bid {bid.price.toFixed(2)} · {bid.size.toFixed(2)}</span>
-                          <span className="text-bear">Ask {ask.price.toFixed(2)} · {ask.size.toFixed(2)}</span>
+                        return <div key={snapshot.timestamp_ms} className="grid grid-cols-[54px_1fr_1fr] items-center gap-2">
+                          <span className="font-mono text-[9px] text-ink-tertiary">{new Date(snapshot.timestamp_ms).toLocaleTimeString("en-GB", { timeZone: timezone })}</span>
+                          <div className="min-w-0">
+                            <div className="flex justify-between gap-1 font-mono text-[9px] text-bull"><span>{bid.price.toFixed(2)}</span><span>{bid.size.toFixed(2)}</span></div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded bg-bull/10"><div className="h-full rounded bg-bull" style={{ width: `${Math.max(2, bid.size / maxHeatmapSize * 100)}%` }} /></div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex justify-between gap-1 font-mono text-[9px] text-bear"><span>{ask.price.toFixed(2)}</span><span>{ask.size.toFixed(2)}</span></div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded bg-bear/10"><div className="h-full rounded bg-bear" style={{ width: `${Math.max(2, ask.size / maxHeatmapSize * 100)}%` }} /></div>
+                          </div>
                         </div>;
                       })}
                       {!indicators.liquidity_heatmap.count && <p className="text-[10px] text-ink-tertiary">Waiting for two fresh L2 snapshots.</p>}
