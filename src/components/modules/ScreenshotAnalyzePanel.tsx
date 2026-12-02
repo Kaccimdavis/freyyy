@@ -100,12 +100,12 @@ export function ScreenshotAnalyzePanel() {
   }
 
   async function analyzeAll() {
-    if (busy || new Set(slotFrames).size !== 4) return;
+    if (busy || new Set(slotFrames).size !== 4 || TIMEFRAMES.some(timeframe => !charts[timeframe]?.data)) { setError("Upload one screenshot into each timeframe: 4H, 1H, 15M and 5M."); return; }
     setBusy(true); setError(""); setResult(null);
     try {
       const response = await fetch("/api/analyst/screenshot/batch", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ symbol: market, charts: slotFrames.map(timeframe => ({ timeframe })) }),
+        body: JSON.stringify({ symbol: "XAUUSD", charts: TIMEFRAMES.map(timeframe => ({ timeframe, imageDataUrl: charts[timeframe]?.data })) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
@@ -128,7 +128,7 @@ export function ScreenshotAnalyzePanel() {
       <header className="space-y-1">
         <SectionLabel>FREYR · MARKET INTELLIGENCE</SectionLabel>
         <h1 className="text-xl font-bold tracking-tight text-ink">Chart Analysis</h1>
-        <p className="text-[12px] leading-relaxed text-ink-secondary">Choose four timeframes. Freyr calculates structure, liquidity, volume and order flow directly from verified market data — no AI interpretation or API credits.</p>
+        <p className="text-[12px] leading-relaxed text-ink-secondary">Upload one chart for each timeframe. Freyr reads all four screenshots together and checks the interpretation against verified ModFlow market data.</p>
       </header>
 
       <section className="freyr-panel space-y-4 p-4 sm:p-5">
