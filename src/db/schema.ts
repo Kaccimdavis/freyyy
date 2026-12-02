@@ -223,7 +223,6 @@ export interface ChartAnalysisSnapshot {
   val: number | null;
   bidDepthPct: number | null;
   askDepthPct: number | null;
-  labelReading: "USER_SELECTED" | "IMAGE_ASSISTED";
 }
 
 export const newsPredictions = pgTable("news_predictions", {

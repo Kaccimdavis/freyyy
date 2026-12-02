@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOpenSignal, isTargetHit, statusLabel, shouldFailModFlowScan } from "../src/lib/signal-policy.ts";
+import { isOpenSignal, isTargetHit, statusLabel, shouldFailModFlowScan, shouldReapStaleScanLock } from "../src/lib/signal-policy.ts";
 import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
 import { getWeekendPerformanceSlot } from "../src/lib/market-schedule.ts";
 

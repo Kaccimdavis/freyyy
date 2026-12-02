@@ -4,7 +4,6 @@ import { z } from "zod";
 import { db } from "@/db";
 import { aiAnalyses, type ChartAnalysisSnapshot } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
-import { chartVisionConfigured, readChartLabels } from "@/lib/chart-vision";
 import { runModFlowAnalysis } from "@/lib/engines/modflow";
 import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
 import { INSTRUMENTS, type Candle, type OrderBookSnapshot } from "@/lib/market-data";
@@ -17,13 +16,12 @@ export const maxDuration = 45;
 const FRAME = { "3m": 180_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 const MAX_BYTES = 3_300_000;
 const Payload = z.object({ symbol: z.literal("XAUUSD").default("XAUUSD"), timeframe: z.enum(["3m", "5m", "15m", "1h", "4h", "1d"]).default("15m"),
-  capturedAt: z.iso.datetime({ offset: true }).optional(), imageDataUrl: z.string().max(4_400_035), readLabels: z.boolean().default(false),
+  capturedAt: z.iso.datetime({ offset: true }).optional(), imageDataUrl: z.string().max(4_400_035),
 });
-const visionRequests = new Map<number, number[]>();
 
 export async function GET() {
   const { isAuthenticated } = await getActiveUser();
-  return NextResponse.json({ canSave: isAuthenticated, visionAvailable: isAuthenticated && chartVisionConfigured() });
+  return NextResponse.json({ canSave: isAuthenticated });
 }
 
 export async function POST(req: NextRequest) {
@@ -55,36 +53,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "The image couldn’t be opened. Upload a readable chart screenshot." }, { status: 400 });
     }
 
-    let capturedAt = input.capturedAt;
-    let labelReading: ChartAnalysisSnapshot["labelReading"] = "USER_SELECTED";
-    let visionWarning: string | null = null;
-    if (input.readLabels) {
-      if (!isAuthenticated) return NextResponse.json({ error: "Sign in to analyze chart screenshots." }, { status: 401 });
-      if (!chartVisionConfigured()) {
-        visionWarning = "OpenAI Vision is not configured; the selected chart timeframe was used.";
-      } else {
-      const stamp = Date.now();
-      for (const [id, previous] of visionRequests) {
-        const recent = previous.filter((time) => stamp - time <= 30_000);
-        if (recent.length) visionRequests.set(id, recent);
-        else visionRequests.delete(id);
-      }
-      const recent = visionRequests.get(user.id) ?? [];
-      if (recent.length >= 4) return NextResponse.json({ error: "You can read up to four chart images every 30 seconds." }, { status: 429 });
-      visionRequests.set(user.id, [...recent, stamp]);
-      try {
-        const labels = await readChartLabels(clean);
-        const displayed = labels.symbol?.toUpperCase().split(":").pop()?.replace(/[^A-Z0-9]/g, "");
-        const known = displayed ? INSTRUMENTS.find((item) => item.symbol === displayed || item.providerSymbol.toUpperCase() === displayed) : undefined;
-        if (known && known.symbol !== market.symbol) return NextResponse.json({ error: `The image appears to show ${known.symbol}. Confirm the market before reviewing.` }, { status: 422 });
-        if (labels.timeframe && labels.timeframe !== input.timeframe) return NextResponse.json({ error: `The image appears to show ${labels.timeframe} candles. Confirm the timeframe before reviewing.` }, { status: 422 });
-        // Vision may read a chart timestamp, but screenshot review always uses the current hosted ModFlow feed.
-        if (known || labels.timeframe || labels.capturedAt) labelReading = "IMAGE_ASSISTED";
-      } catch {
-        visionWarning = "OpenAI Vision could not read the chart labels; the selected chart timeframe was used.";
-      }
-      }
-    }
+    const capturedAt = input.capturedAt;
     const now = Date.now();
     if (capturedAt) return NextResponse.json({ error: "Historical screenshot analysis is not available from the live ModFlow feed. Upload a current chart." }, { status: 422 });
     const end = now;
@@ -133,11 +102,10 @@ export async function POST(req: NextRequest) {
     const snapshot: ChartAnalysisSnapshot = { timeframe: input.timeframe, source: live.source, asOf: new Date(end).toISOString(), candles: bars,
       bias: hasVolume || depth.status === "LIVE" ? flow.summary.bias : "UNAVAILABLE", structure: structure.trend,
       estimatedDelta: hasVolume ? flow.summary.sessionDelta : null, poc: hasVolume ? flow.volumeProfile.poc : null, vah: hasVolume ? flow.volumeProfile.vah : null, val: hasVolume ? flow.volumeProfile.val : null,
-      bidDepthPct: depth.status === "LIVE" ? flow.summary.bidPressurePct : null, askDepthPct: depth.status === "LIVE" ? flow.summary.askPressurePct : null, labelReading,
+      bidDepthPct: depth.status === "LIVE" ? flow.summary.bidPressurePct : null, askDepthPct: depth.status === "LIVE" ? flow.summary.askPressurePct : null,
     };
     const deltaDescription = flow.validationNotes.some((note) => note.includes("exchange aggressor-side")) ? "Delta and CVD use exchange aggressor-side buy/sell volume from hosted ModFlow." : "Delta and CVD are estimates from candle volume and close location, not exchange aggressor-side measurements.";
-    const visionDescription = visionWarning ?? "OpenAI Vision was used only to read chart labels; it did not calculate market direction or trading levels.";
-    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). ${deltaDescription} ${visionDescription} ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
+    const explanation = `Freyr’s internal ModFlow and Liquidity engines evaluated ${bars.length} completed ${input.timeframe} candles from hosted ModFlow (${live.source}). ${deltaDescription} ${depth.status === "LIVE" ? "Current live order-book depth was included." : "Order-book depth was unavailable and excluded."}`;
     const liquidity = {
       trend: structure.trend,
       structureBias: structure.structureBias,

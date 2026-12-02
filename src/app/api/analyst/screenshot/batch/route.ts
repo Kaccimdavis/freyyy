@@ -4,15 +4,15 @@ import { getActiveUser } from "@/lib/auth";
 import { fetchModFlowAnalysisMarketData } from "@/lib/modflow-client";
 import { runModFlowAnalysis } from "@/lib/engines/modflow";
 import { analyzeLiquidityAndStructure } from "@/lib/engines/liquidity";
-import type { Candle, OrderBookSnapshot } from "@/lib/market-data";
+import { computeAtr, type Candle, type OrderBookSnapshot } from "@/lib/market-data";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const frames = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"] as const;
-const ms: Record<(typeof frames)[number], number> = { "1m": 60000, "3m": 180000, "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000, "2h": 7200000, "4h": 14400000, "1d": 86400000 };
-const Input = z.object({ symbol: z.literal("XAUUSD"), charts: z.array(z.object({ timeframe: z.enum(frames), imageDataUrl: z.string().max(4400035).optional() })).length(4) });
+const frames = ["4h", "1h", "15m", "5m"] as const;
+const ms: Record<(typeof frames)[number], number> = { "5m": 300000, "15m": 900000, "1h": 3600000, "4h": 14400000 };
+const Input = z.object({ symbol: z.literal("XAUUSD") });
 
 function aggregate(candles: Awaited<ReturnType<typeof fetchModFlowAnalysisMarketData>>["candles"], timeframe: (typeof frames)[number], now: number): Candle[] {
   const frame = ms[timeframe];
@@ -32,14 +32,21 @@ export async function POST(req: NextRequest) {
   try {
     const { user, isAuthenticated } = await getActiveUser();
     if (!isAuthenticated || !user) return NextResponse.json({ error: "Sign in to run combined chart analysis." }, { status: 401 });
-    if (Number(req.headers.get("content-length")) > 14_000_000) return NextResponse.json({ error: "Combined upload is too large. Keep each screenshot under 3.3 MB." }, { status: 413 });
     const parsed = Input.safeParse(await req.json().catch(() => null));
-    if (!parsed.success || new Set(parsed.data?.charts.map(x => x.timeframe)).size !== 4) return NextResponse.json({ error: "Choose four different supported timeframes and upload one screenshot for each." }, { status: 400 });
-    const selectedFrames = parsed.data.charts.map(chart => chart.timeframe);
-    // Screenshots are optional reference uploads only. All conclusions come from verified candles and deterministic engines.
+    if (!parsed.success) return NextResponse.json({ error: "This analysis supports XAUUSD only." }, { status: 400 });
+    const selectedFrames = [...frames];
     const live = await fetchModFlowAnalysisMarketData();
-    if (live.data_age_ms > 180000 || live.orderbook?.stale) return NextResponse.json({ error: "ModFlow market data or order book is stale. No analysis was produced." }, { status: 503 });
     const now = Date.now();
+    if (live.data_age_ms > 180000 || !live.orderbook || live.orderbook.stale || now - live.orderbook.timestamp_ms > 180000 || live.orderbook.timestamp_ms > now + 30_000) {
+      return NextResponse.json({ error: "ModFlow market data or live order book is stale or unavailable. No analysis was produced." }, { status: 503 });
+    }
+    const latestCandle = live.candles.at(-1);
+    if (!latestCandle || now - latestCandle.timestamp_ms > 180000 || latestCandle.timestamp_ms > now + 30_000) {
+      return NextResponse.json({ error: "The latest XAUUSD candle is stale. No analysis was produced." }, { status: 503 });
+    }
+    if (!live.orderbook.bids.length || !live.orderbook.asks.length || live.orderbook.bids[0].price <= 0 || live.orderbook.asks[0].price <= live.orderbook.bids[0].price) {
+      return NextResponse.json({ error: "ModFlow returned an invalid live order book. No analysis was produced." }, { status: 503 });
+    }
     const book = live.orderbook;
     const bids = book?.bids ?? [], asks = book?.asks ?? [];
     const bid = bids[0]?.price ?? 0, ask = asks[0]?.price ?? 0, mid = bid > 0 && ask > 0 ? (bid + ask) / 2 : 0;
@@ -49,7 +56,7 @@ export async function POST(req: NextRequest) {
       if (candles.length < 30) throw new Error(`ModFlow has insufficient verified ${timeframe.toUpperCase()} candle history (need 30 completed bars).`);
       const flow = runModFlowAnalysis({ symbol:"XAUUSD",timeframe,candles,candleStatus:"LIVE",candleSource:live.source,orderBook:depth });
       const structure = analyzeLiquidityAndStructure({ symbol:"XAUUSD",timeframe,candles });
-      return { timeframe,bars:candles.length,currentPrice:candles.at(-1)!.close,bias:flow.summary.bias,setupConfirmation:flow.summary.setupConfirmation,structure:structure.trend,structureBias:structure.structureBias,delta:flow.summary.sessionDelta,cvdSlope:flow.summary.cvdSlope,poc:flow.volumeProfile.poc,vah:flow.volumeProfile.vah,val:flow.volumeProfile.val,bidPressurePct:depth.status==="LIVE"?flow.summary.bidPressurePct:null,askPressurePct:depth.status==="LIVE"?flow.summary.askPressurePct:null,bookImbalancePct:depth.status==="LIVE"?flow.summary.bookImbalancePct:null,validationNotes:flow.validationNotes,levels:structure.levels.slice(0,12).map(x=>({label:x.label,kind:x.kind,price:x.price,side:x.side,swept:x.swept})),events:structure.events.slice(-12).map(x=>({type:x.type,direction:x.direction,price:x.price,detail:x.detail})),zones:structure.zones.slice(0,8).map(x=>({label:x.label,direction:x.direction,high:x.high,low:x.low,mitigated:x.mitigated})),flowEvents:flow.events.slice(-8).map(x=>({type:x.type,side:x.side,price:x.price,detail:x.detail}))};
+      return { timeframe,bars:candles.length,currentPrice:candles.at(-1)!.close,bias:flow.summary.bias,setupConfirmation:flow.summary.setupConfirmation,structure:structure.trend,structureBias:structure.structureBias,delta:flow.summary.sessionDelta,cvdSlope:flow.summary.cvdSlope,poc:flow.volumeProfile.poc,vah:flow.volumeProfile.vah,val:flow.volumeProfile.val,bidPressurePct:depth.status==="LIVE"?flow.summary.bidPressurePct:null,askPressurePct:depth.status==="LIVE"?flow.summary.askPressurePct:null,bookImbalancePct:depth.status==="LIVE"?flow.summary.bookImbalancePct:null,hasAggressorVolume:candles.slice(-96).every(c=>Number.isFinite(c.buyVolume)&&Number.isFinite(c.sellVolume)&&(c.buyVolume??0)+(c.sellVolume??0)>0),validationNotes:flow.validationNotes,levels:structure.levels.slice(0,12).map(x=>({label:x.label,kind:x.kind,price:x.price,side:x.side,swept:x.swept})),events:structure.events.slice(-12).map(x=>({type:x.type,direction:x.direction,price:x.price,detail:x.detail})),zones:structure.zones.slice(0,8).map(x=>({label:x.label,direction:x.direction,high:x.high,low:x.low,mitigated:x.mitigated})),flowEvents:flow.events.slice(-8).map(x=>({time:x.time,type:x.type,side:x.side,price:x.price,detail:x.detail}))};
     });
     const bull = readings.filter(x=>x.bias==="BULLISH" && x.structure!=="BEARISH").length;
     const bear = readings.filter(x=>x.bias==="BEARISH" && x.structure!=="BULLISH").length;
@@ -62,21 +69,26 @@ export async function POST(req: NextRequest) {
     const sweeps = structureEvents.filter(x=>x.type==="SWEEP" || x.type==="STOP_HUNT");
     const bos = structureEvents.filter(x=>x.type==="BOS" || x.type==="CHOCH");
     const zones = readings.flatMap(x=>x.zones).filter(x=>!x.mitigated && x.direction===direction);
-    const orderFlowSupport = direction==="BULLISH" ? last.delta>0 && (last.bidPressurePct==null || last.bidPressurePct>50) : direction==="BEARISH" ? last.delta<0 && (last.askPressurePct==null || last.askPressurePct>50) : false;
+    const executionCandles = aggregate(live.candles, "5m", now);
+    const orderFlowSupport = direction==="BULLISH" ? last.delta>0 && last.bidPressurePct!==null && last.bidPressurePct>50 : direction==="BEARISH" ? last.delta<0 && last.askPressurePct!==null && last.askPressurePct>50 : false;
+    const recentExecutionStart = executionCandles.at(-3)?.time ?? 0;
+    const deltaFlipConfirmed = last.flowEvents.some(x=>x.time>=recentExecutionStart && x.type==="DELTA_FLIP" && x.side===direction);
+    const absorptionConfirmed = last.flowEvents.some(x=>x.time>=recentExecutionStart && x.type==="ABSORPTION" && x.side===direction);
     const evidence = [
       {label:"Multi-timeframe trend and structure alignment",points:aligned>=4?20:aligned===3?15:0,detail:`${aligned}/4 timeframes aligned`},
       {label:"Higher-timeframe agreement",points:higher.every(x=>x.bias===direction && x.structure!== (direction==="BULLISH"?"BEARISH":"BULLISH"))?15:0,detail:"4H and 1H direction check"},
       {label:"Break of structure / change of character",points:bos.some(x=>x.direction===direction)?15:0,detail:`${bos.filter(x=>x.direction===direction).length} matching BOS/CHOCH events`},
       {label:"Liquidity sweep",points:sweeps.some(x=>x.direction===direction)?15:0,detail:`${sweeps.filter(x=>x.direction===direction).length} matching liquidity sweeps`},
       {label:"Unmitigated supply/demand zone",points:zones.length?10:0,detail:`${zones.length} matching unmitigated zones`},
-      {label:"Order-flow confirmation",points:orderFlowSupport?15:0,detail:orderFlowSupport?"Delta and available book pressure support direction":"No directional order-flow confirmation"},
+      {label:"Delta flip",points:deltaFlipConfirmed && last.hasAggressorVolume?10:0,detail:deltaFlipConfirmed && last.hasAggressorVolume?"Execution timeframe delta flipped with exchange aggressor-side volume":"No verified execution-timeframe delta flip"},
+      {label:"Absorption",points:absorptionConfirmed && last.hasAggressorVolume?10:0,detail:absorptionConfirmed && last.hasAggressorVolume?"Execution timeframe shows opposing aggressor pressure rejected at the candle extreme; this is a candle/volume pattern, not proof of hidden orders":"No verified execution-timeframe absorption pattern"},
+      {label:"Live order-book confirmation",points:orderFlowSupport?10:0,detail:orderFlowSupport?"Live bid/ask depth and delta support direction":"Live order-book pressure does not confirm direction"},
       {label:"Volume-profile location",points:direction==="BULLISH"?(last.currentPrice>=last.poc?5:0):direction==="BEARISH"?(last.currentPrice<=last.poc?5:0):0,detail:"Price relative to point of control"},
       {label:"Lower-timeframe agreement",points:lower.every(x=>x.bias===direction)?5:0,detail:"15M and execution timeframe agreement"},
     ];
     const confidence = direction==="NO TRADE" ? Math.min(49,Math.round(evidence.reduce((s,x)=>s+x.points,0))) : Math.min(95,evidence.reduce((s,x)=>s+x.points,0));
     const currentPrice = last.currentPrice;
-    const ranges = live.candles.slice(-20).map(x=>x.high-x.low).filter(x=>x>0).sort((a,b)=>a-b);
-    const atrProxy = ranges.length ? ranges[Math.floor(ranges.length*0.7)] : currentPrice*0.001;
+    const atrProxy = computeAtr(executionCandles) ?? currentPrice*0.001;
     const matchingZone = zones.sort((a,b)=>Math.abs((a.high+a.low)/2-currentPrice)-Math.abs((b.high+b.low)/2-currentPrice))[0];
     const entryMid = matchingZone ? (matchingZone.high+matchingZone.low)/2 : (last.poc>0?last.poc:currentPrice);
     const entryHalf = Math.max(atrProxy*0.08,currentPrice*0.0001);
@@ -85,7 +97,8 @@ export async function POST(req: NextRequest) {
     const stop = direction==="BULLISH" ? Math.min(matchingZone?.low ?? currentPrice-atrProxy, currentPrice-atrProxy*1.2) : direction==="BEARISH" ? Math.max(matchingZone?.high ?? currentPrice+atrProxy,currentPrice+atrProxy*1.2) : 0;
     const riskDistance = direction==="BULLISH" ? Math.max(entryHigh-stop,atrProxy) : direction==="BEARISH" ? Math.max(stop-entryLow,atrProxy) : 0;
     const targetPrice = direction==="BULLISH" ? entryHigh+riskDistance*1.8 : direction==="BEARISH" ? entryLow-riskDistance*1.8 : 0;
-    const validSetup = direction!=="NO TRADE" && Number.isFinite(targetPrice) && targetPrice>0 && confidence>=65;
+    const geometryValid = direction==="BULLISH" ? stop < entryLow && entryLow < entryHigh && entryHigh < targetPrice : direction==="BEARISH" ? targetPrice < entryLow && entryLow < entryHigh && entryHigh < stop : false;
+    const validSetup = direction!=="NO TRADE" && last.hasAggressorVolume && deltaFlipConfirmed && absorptionConfirmed && orderFlowSupport && Number.isFinite(targetPrice) && targetPrice>0 && geometryValid && confidence>=70;
     const verdict = validSetup ? direction : "NO TRADE";
     const timeframeAnalysis = readings.map(x=>({timeframe:x.timeframe,bias:x.bias,reading:`Structure: ${x.structure}. ${x.structureBias}. Delta: ${x.delta.toFixed(2)}. POC: ${x.poc.toFixed(2)}.`}));
     const analysis = {
@@ -96,10 +109,10 @@ export async function POST(req: NextRequest) {
       entryZone:validSetup?{low:entryLow,high:entryHigh,reason:matchingZone? `Midpoint of nearest unmitigated ${matchingZone.label} zone.`:"Volume-profile POC reference with ATR-based tolerance."}:{low:0,high:0,reason:"No trade"},
       stopLoss:validSetup?stop:0,
       targets:validSetup?[{label:"TP1 · 1.8R",price:targetPrice,reason:"Deterministic 1.8R target from calculated entry risk."}]:[],
-      invalidation:validSetup?`Setup invalidated by a completed candle beyond stop loss ${stop.toFixed(2)} or if the higher-timeframe structure changes against ${verdict}.`:"Wait for at least three aligned timeframe readings and minimum 65 evidence points.",
+      invalidation:validSetup?`Setup invalidated by a completed candle beyond stop loss ${stop.toFixed(2)} or if the higher-timeframe structure changes against ${verdict}.`:"Wait for at least three aligned timeframe readings, verified execution-timeframe aggressor volume, a matching delta flip and absorption, live order-book confirmation, valid trade geometry and at least 70 confluence points.",
       risk:validSetup?"Risk is defined by the calculated stop distance. Position size must be calculated from account risk; this analysis does not prescribe lot size.":"No entry is proposed; do not trade this assessment.",
       executionPlan:validSetup?`Wait for price to revisit ${entryLow.toFixed(2)}–${entryHigh.toFixed(2)} and require the execution timeframe to retain ${verdict} structure before entry.`:"Stand aside until the rule-based conditions align.",
-      noTradeReason:validSetup?"":"Insufficient directional alignment, confluence or defensible risk levels.",
+      noTradeReason:validSetup?"":"One or more fail-closed conditions failed: directional alignment, verified aggressor volume, Delta Flip, absorption, live order-book confirmation, 70-point confluence or valid entry/stop/target geometry.",
       evidence,
     };
     return NextResponse.json({ analysis, readings, market:"XAUUSD", source:live.source, dataAgeMs:live.data_age_ms, orderBookStatus:depth.status, generatedAt:new Date().toISOString() }, { headers:{"Cache-Control":"private, no-store"} });

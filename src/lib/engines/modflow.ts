@@ -30,7 +30,7 @@ export interface VolumeProfileBucket {
 export interface OrderFlowEvent {
   time: number;
   price: number;
-  type: "ABSORPTION" | "EXHAUSTION" | "AGGRESSIVE_BUY" | "AGGRESSIVE_SELL" | "IMBALANCE";
+  type: "ABSORPTION" | "EXHAUSTION" | "AGGRESSIVE_BUY" | "AGGRESSIVE_SELL" | "IMBALANCE" | "DELTA_FLIP";
   side: "BULLISH" | "BEARISH";
   intensity: number; // volume vs mean multiple
   detail: string;
@@ -135,7 +135,12 @@ export function runModFlowAnalysis(params: {
 
   const hasVolume = bars.some((b) => b.volume > 0);
   const hasAggressorVolume = bars.some((bar) => Number.isFinite(bar.buyVolume) && Number.isFinite(bar.sellVolume) && (bar.buyVolume ?? 0) + (bar.sellVolume ?? 0) > 0);
-  if (hasAggressorVolume) validationNotes.push("Delta and CVD use exchange aggressor-side buy/sell volume supplied by hosted ModFlow.");
+  const hasCompleteAggressorVolume = bars.length > 0 && bars.every((bar) => Number.isFinite(bar.buyVolume) && Number.isFinite(bar.sellVolume) && (bar.buyVolume ?? 0) + (bar.sellVolume ?? 0) > 0);
+  if (hasCompleteAggressorVolume) {
+    validationNotes.push("Delta and CVD use exchange aggressor-side buy/sell volume supplied by hosted ModFlow.");
+    validationNotes.push("Absorption is a deterministic aggressor-delta plus candle-rejection pattern; OHLCV data cannot prove hidden resting-order intent.");
+  }
+  else if (hasAggressorVolume) validationNotes.push("Delta and CVD use exchange aggressor-side volume where supplied; bars without it use an explicitly marked candle-close estimate.");
   else if (hasVolume) validationNotes.push("Delta and CVD are estimates derived from candle volume and close location; they are not exchange aggressor-side measurements.");
 
   if (rejected > 0) {
@@ -176,12 +181,27 @@ export function runModFlowAnalysis(params: {
     const bodyDir = c.close >= c.open ? 0.5 + Math.min(0.42, (body / range) * 0.42) : 0.5 - Math.min(0.42, (body / range) * 0.42);
     const buyShare = Math.min(0.95, Math.max(0.05, clv * 0.65 + bodyDir * 0.35));
 
-    const effectiveVol = hasVolume ? c.volume : 0;
-    const buyVolume = effectiveVol * buyShare;
-    const sellVolume = effectiveVol * (1 - buyShare);
+    const candleVolume = hasVolume ? c.volume : 0;
+    const hasBarAggressorVolume = Number.isFinite(c.buyVolume) && Number.isFinite(c.sellVolume) && (c.buyVolume ?? 0) >= 0 && (c.sellVolume ?? 0) >= 0 && (c.buyVolume ?? 0) + (c.sellVolume ?? 0) > 0;
+    const buyVolume = hasBarAggressorVolume ? c.buyVolume! : candleVolume * buyShare;
+    const sellVolume = hasBarAggressorVolume ? c.sellVolume! : candleVolume * (1 - buyShare);
+    const effectiveVol = buyVolume + sellVolume;
     const delta = buyVolume - sellVolume;
     cvd += delta;
     const imbalancePct = effectiveVol > 0 ? (delta / effectiveVol) * 100 : (buyShare - 0.5) * 200;
+
+    const previousDelta = deltaBars.at(-1)?.delta;
+    if (previousDelta !== undefined && previousDelta * delta < 0 && Math.abs(imbalancePct) >= 20 && candleVolume >= avgVol * 0.8) {
+      const bullishFlip = delta > 0;
+      events.push({
+        time: c.time,
+        price: c.close,
+        type: "DELTA_FLIP",
+        side: bullishFlip ? "BULLISH" : "BEARISH",
+        intensity: Number((candleVolume / Math.max(avgVol, 1e-9)).toFixed(2)),
+        detail: `${hasBarAggressorVolume ? "Aggressor-side" : "Estimated candle"} delta flipped ${bullishFlip ? "positive" : "negative"} (${imbalancePct.toFixed(1)}% current-bar imbalance).`,
+      });
+    }
 
     let absorption: DeltaBar["absorption"] = null;
     let exhaustion: DeltaBar["exhaustion"] = null;
@@ -191,7 +211,7 @@ export function runModFlowAnalysis(params: {
 
     // Absorption: High volume (>1.55x avg) but compact body / strong opposing wick rejecting continuation
     if (hasVolume && volRatio >= 1.55 && bodyCompression <= 0.42) {
-      if (lowerWick > upperWick * 1.25 && c.close >= c.low + range * 0.52) {
+      if (delta < 0 && lowerWick > upperWick * 1.25 && c.close >= c.low + range * 0.52) {
         absorption = "BULL_ABSORPTION";
         events.push({
           time: c.time,
@@ -199,9 +219,9 @@ export function runModFlowAnalysis(params: {
           type: "ABSORPTION",
           side: "BULLISH",
           intensity: Number(volRatio.toFixed(2)),
-          detail: `Passive bids absorbed aggressive sells (${volRatio.toFixed(1)}× avg vol, lower wick defended).`,
+          detail: `Bullish absorption pattern: aggressive sell delta was rejected near the bar low (${volRatio.toFixed(1)}× average volume, lower wick defended).`,
         });
-      } else if (upperWick > lowerWick * 1.25 && c.close <= c.high - range * 0.52) {
+      } else if (delta > 0 && upperWick > lowerWick * 1.25 && c.close <= c.high - range * 0.52) {
         absorption = "BEAR_ABSORPTION";
         events.push({
           time: c.time,
@@ -209,7 +229,7 @@ export function runModFlowAnalysis(params: {
           type: "ABSORPTION",
           side: "BEARISH",
           intensity: Number(volRatio.toFixed(2)),
-          detail: `Passive offers absorbed aggressive buys (${volRatio.toFixed(1)}× avg vol, upper wick rejected).`,
+          detail: `Bearish absorption pattern: aggressive buy delta was rejected near the bar high (${volRatio.toFixed(1)}× average volume, upper wick rejected).`,
         });
       }
     }

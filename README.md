@@ -10,7 +10,7 @@ News records only directional calls issued before release. It checks a fixed two
 
 ## Chart reviews
 
-Screenshots are matched to the selected market and chart time for ModFlow and structure review. Review results and images can be stored in signed-in workspaces. Historical book snapshots are not substituted with current depth. Optional image-label reading uses `OPENAI_API_KEY` and, if desired, `FREYR_CHART_VISION_MODEL`. Images are sent to the provider only when the user selects that option; trading values always come from the market feed.
+The multi-timeframe analyst retrieves live XAUUSD candles and order-book data directly from hosted ModFlow, then evaluates 4H, 1H, 15M and 5M with deterministic market-structure and order-flow rules. Screenshot OCR and external vision APIs are not used. Exchange aggressor-side buy/sell volume is used when supplied; candle-close estimates are explicitly identified and cannot satisfy the verified execution-flow gate. Stale or incomplete market data, missing live order-book depth, conflicting direction, or invalid trade geometry returns NO TRADE.
 
 Set `FREYR_SUPPORT_EMAIL` to publish the real deployment operator’s contact on the legal and help pages. This version has no built-in checkout or refund processing.
 
