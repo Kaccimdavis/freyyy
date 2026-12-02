@@ -55,6 +55,36 @@ function gradeFor(analysis: Analysis) {
   return "C";
 }
 
+async function compressChartImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1600 / bitmap.width, 1200 / bitmap.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Your browser could not prepare this screenshot.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.78, 0.68, 0.58]) {
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+        value => value ? resolve(value) : reject(new Error("Could not compress screenshot.")),
+        "image/webp", quality,
+      ));
+      if (blob.size <= 850_000) {
+        return await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read compressed screenshot."));
+          reader.onerror = () => reject(new Error("Could not read compressed screenshot."));
+          reader.readAsDataURL(blob);
+        });
+      }
+    }
+    throw new Error("This screenshot is too detailed to upload. Crop the chart area and try again.");
+  } finally {
+    bitmap.close();
+  }
+}
+
 export function ScreenshotAnalyzePanel() {
   const [charts, setCharts] = useState<Partial<Record<Frame, Chart>>>({});
   const [slotFrames, setSlotFrames] = useState<Frame[]>([...TIMEFRAMES]);
@@ -68,12 +98,7 @@ export function ScreenshotAnalyzePanel() {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setError("Use a PNG, JPEG or WebP screenshot."); return; }
     if (file.size > 3_300_000) { setError("Each screenshot must be under 3.3 MB."); return; }
     try {
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read image."));
-        reader.onerror = () => reject(new Error("Could not read image."));
-        reader.readAsDataURL(file);
-      });
+      const data = await compressChartImage(file);
       setCharts(previous => ({ ...previous, [slotFrames[slot]]: { name: file.name, data } }));
       setResult(null); setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not read screenshot."); }
