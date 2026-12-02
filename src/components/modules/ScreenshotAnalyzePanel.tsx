@@ -5,15 +5,8 @@ import { ImagePlus, LoaderCircle, RotateCcw, X, TrendingUp, TrendingDown, Minus,
 import { Button, ErrorBanner, SectionLabel } from "@/components/ui/primitives";
 
 const TIMEFRAMES = ["4h", "1h", "15m", "5m"] as const;
-const FRAME_OPTIONS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"] as const;
-const MARKET_OPTIONS = [
-  { group: "Gold", items: [{ symbol: "XAUUSD", label: "XAUUSD — Gold" }] },
-  { group: "Forex", items: [{ symbol: "EURUSD", label: "EURUSD — Euro / US Dollar" }, { symbol: "GBPUSD", label: "GBPUSD — British Pound / US Dollar" }, { symbol: "USDJPY", label: "USDJPY — US Dollar / Japanese Yen" }] },
-  { group: "Crypto", items: [{ symbol: "BTCUSD", label: "BTCUSD — Bitcoin" }, { symbol: "ETHUSD", label: "ETHUSD — Ethereum" }, { symbol: "SOLUSD", label: "SOLUSD — Solana" }, { symbol: "XRPUSD", label: "XRPUSD — XRP" }] },
-  { group: "Indices", items: [{ symbol: "US500", label: "US500 — S&P 500" }, { symbol: "NAS100", label: "NAS100 — Nasdaq 100" }, { symbol: "US30", label: "US30 — Dow Jones 30" }] },
-] as const;
 
-type Frame = (typeof FRAME_OPTIONS)[number];
+type Frame = (typeof TIMEFRAMES)[number];
 type Chart = { name: string; data: string };
 type Reading = {
   timeframe: string; bars: number; currentPrice: number; bias: string; structure: string;
@@ -65,7 +58,6 @@ function gradeFor(analysis: Analysis) {
 export function ScreenshotAnalyzePanel() {
   const [charts, setCharts] = useState<Partial<Record<Frame, Chart>>>({});
   const [slotFrames, setSlotFrames] = useState<Frame[]>([...TIMEFRAMES]);
-  const [market, setMarket] = useState("XAUUSD");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BatchResult | null>(null);
   const [error, setError] = useState("");
@@ -132,16 +124,7 @@ export function ScreenshotAnalyzePanel() {
       </header>
 
       <section className="freyr-panel space-y-4 p-4 sm:p-5">
-        <div className="space-y-2">
-          <label htmlFor="analysis-market" className="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Market</label>
-          <select id="analysis-market" value={market} onChange={event => { setMarket(event.target.value); setResult(null); }} className="w-full rounded-xl border border-outline bg-inset px-3 py-3 text-[13px] font-semibold text-ink outline-none focus:border-accent">
-            {MARKET_OPTIONS.map(group => <optgroup key={group.group} label={group.group}>{group.items.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}</optgroup>)}
-          </select>
-          <div className="flex flex-wrap gap-2 pt-0.5">
-            <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">{market === "XAUUSD" ? "PRIMARY MARKET" : MARKET_OPTIONS.find(group => group.items.some(item => item.symbol === market))?.group.toUpperCase()}</span>
-            {market === "XAUUSD" && <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">LIVE ORDER BOOK</span>}
-          </div>
-        </div>
+        <div className="flex flex-wrap gap-2"><span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">XAUUSD · GOLD</span><span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">LIVE ORDER BOOK</span></div>
 
         <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4">
           {slotFrames.map((frame, slot) => {
@@ -150,7 +133,7 @@ export function ScreenshotAnalyzePanel() {
               <div key={slot} className="min-w-0 space-y-2">
                 <div className="flex items-center gap-1.5">
                   <select id={`analysis-timeframe-${slot}`} aria-label={`Chart ${slot + 1} timeframe`} value={frame} onChange={event => changeFrame(slot, event.target.value as Frame)} className="w-full rounded-xl border border-outline bg-inset px-3 py-3 text-[12px] font-semibold text-ink outline-none focus:border-accent">
-                    {FRAME_OPTIONS.map(option => <option key={option} value={option}>{option.toUpperCase()}</option>)}
+                    {TIMEFRAMES.map(option => <option key={option} value={option}>{option.toUpperCase()}</option>)}
                   </select>
                   {chart && <button type="button" aria-label={`Remove ${frame} chart`} className="shrink-0 rounded-lg border border-outline p-2.5 text-ink-secondary hover:bg-panel" onClick={() => { setCharts(p => ({ ...p, [frame]: undefined })); setResult(null); }}><X size={14} /></button>}
                 </div>
