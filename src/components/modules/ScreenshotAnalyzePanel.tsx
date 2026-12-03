@@ -85,7 +85,7 @@ async function compressChartImage(file: File): Promise<string> {
   }
 }
 
-export function ScreenshotAnalyzePanel() {
+export function ScreenshotAnalyzePanel({ onSaved }: { onSaved?: () => void }) {
   const [charts, setCharts] = useState<Partial<Record<Frame, Chart>>>({});
   const [slotFrames, setSlotFrames] = useState<Frame[]>([...TIMEFRAMES]);
   const [busy, setBusy] = useState(false);
@@ -127,6 +127,7 @@ export function ScreenshotAnalyzePanel() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
       setResult(data as BatchResult);
+      if (data.saved === true) onSaved?.();
     } catch (e) { setError(e instanceof Error ? e.message : "Combined chart analysis failed."); }
     finally { setBusy(false); }
   }
