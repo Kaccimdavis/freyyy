@@ -20,6 +20,7 @@ type Analysis = {
   orderFlow: string; entryZone: { low: number; high: number; reason: string }; stopLoss: number;
   targets: Array<{ label: string; price: number; reason: string }>;
   invalidation: string; risk: string; executionPlan: string; noTradeReason: string;
+  tradeScenarios: { buy: { entry: number; stopLoss: number; takeProfit: number }; sell: { entry: number; stopLoss: number; takeProfit: number } };
 };
 type BatchResult = {
   analysis: Analysis; readings: Reading[]; source: string; dataAgeMs: number;
