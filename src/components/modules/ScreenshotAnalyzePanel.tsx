@@ -127,6 +127,22 @@ export function ScreenshotAnalyzePanel() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
       setResult(data as BatchResult);
+      const archiveResponse = await fetch("/api/analyst/archive", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({
+          symbol: "XAUUSD",
+          charts: TIMEFRAMES.map(timeframe => ({
+            timeframe,
+            name: charts[timeframe]?.name ?? `${timeframe.toUpperCase()} chart`,
+            imageDataUrl: charts[timeframe]?.data,
+          })),
+          result: data,
+        }),
+      });
+      if (!archiveResponse.ok) {
+        const archiveError = await archiveResponse.json().catch(() => ({}));
+        throw new Error(archiveError.error ?? "Analysis completed, but its chart could not be saved to the archive. Retry the save by analyzing again.");
+      }
     } catch (e) { setError(e instanceof Error ? e.message : "Combined chart analysis failed."); }
     finally { setBusy(false); }
   }
