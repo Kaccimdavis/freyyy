@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { LoaderCircle, RotateCcw, TrendingUp, TrendingDown, Minus, Activity } from "lucide-react";
 import { Button, ErrorBanner, SectionLabel } from "@/components/ui/primitives";
 
-const TIMEFRAMES = ["4h", "1h", "15m", "5m"] as const;
+const TIMEFRAMES = ["1d", "4h", "1h", "15m"] as const;
 type Reading = {
   timeframe: string; bars: number; currentPrice: number; bias: string; structure: string;
   structureBias: string; delta: number | null; poc: number | null; vah: number | null; val: number | null;
@@ -112,7 +112,7 @@ export function ScreenshotAnalyzePanel() {
 
       <aside className="rounded-lg border border-outline bg-panel/60 p-3">
         <div className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">Analysis tip</div>
-        <p className="mt-1 text-[11px] leading-relaxed text-ink">Freyr reads 4H for directional bias, 1H for structure and liquidity, 15M for setup confirmation, and 5M for execution. A trade is rejected if live order flow, Delta Flip, absorption, or risk geometry does not confirm.</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink">Freyr reads 1D for the overall directional bias, 4H for major structure and liquidity, 1H for setup development, and 15M for entry confirmation. A trade is rejected if live order flow, Delta Flip, absorption, or risk geometry does not confirm.</p>
       </aside>
 
       {analysis && result && <>
