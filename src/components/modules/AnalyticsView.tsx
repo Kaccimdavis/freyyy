@@ -12,7 +12,7 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const pips: Record<string, number> = { XAUUSD: .1, XAUFUT: .1, BTCUSD: 1, ETHUSD: .1, SOLUSD: .01, XRPUSD: .0001, EURUSD: .0001, GBPUSD: .0001, USDJPY: .01, US500: .25, NAS100: .25, US30: 1, DXY: .01 };
 const instrument = (symbol: string) => /^[A-Z]{6}$/.test(symbol) ? `${symbol.slice(0, 3)}/${symbol.slice(3)}` : symbol;
-const signedUsd = (value: number) => Math.abs(value) < 10_000 ? formatCurrency(value, true).replace(/\.00$/, "") : `${value < 0 ? "−" : "+"}$${compact.format(Math.abs(value))}`;
+const signedPips = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(Math.abs(value))} pips`;
 
 function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
   const gradient = useId();
@@ -38,9 +38,9 @@ function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
   const axisText = (value: number) => Math.abs(value) >= 1000 ? compact.format(value) : step < 1 ? Number(value.toFixed(2)).toString() : integer.format(value);
 
   return <section className="freyr-panel px-3.5 pt-3.5 pb-3 sm:px-5 sm:pt-4.5" aria-label="Profit and loss">
-    <div className="freyr-section-caption"><SectionLabel>P&L curve · USD</SectionLabel><span className="text-[14px] font-semibold tabular-nums" style={{ color: tone }}>{last > 0 ? signedUsd(selected?.value ?? total) : "—"}</span></div>
+    <div className="freyr-section-caption"><SectionLabel>Net P&L curve · Pips</SectionLabel><span className="text-[14px] font-semibold tabular-nums" style={{ color: tone }}>{last > 0 ? signedPips(selected?.value ?? total) : "—"}</span></div>
     {last < 1 ? <div className="flex min-h-[162px] items-center justify-center px-5 text-center text-[12px] text-ink-secondary">Record a trade to start the curve.</div> : <div className="mt-2">
-      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-pan-y rounded-lg" role="img" tabIndex={0} aria-label={`Cumulative journal profit and loss in US dollars, ending at ${formatCurrency(total, true)}. Use left and right arrows to inspect points.`}
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-pan-y rounded-lg" role="img" tabIndex={0} aria-label={`Cumulative journal profit and loss in pips, ending at ${signedPips(total)}. Use left and right arrows to inspect points.`}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           const relative = (event.clientX - bounds.left) / bounds.width;
@@ -57,7 +57,7 @@ function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
         <circle cx={x(last)} cy={y(total)} r="4.1" fill={tone} />
         {selected && <><line x1={x(selectedIndex)} x2={x(selectedIndex)} y1={top} y2={H - bottom} stroke="var(--freyr-muted)" opacity="0.62" strokeDasharray="3 4" /><circle cx={x(selectedIndex)} cy={y(selected.value)} r="4.5" fill={tone} stroke="var(--freyr-surface)" strokeWidth="1.5" /></>}
       </svg>
-      <p className="min-h-4 px-0.5 text-[10.5px] text-ink-tertiary" aria-live="polite">{selected ? selected.time ? `${formatDateTime(selected.time, timezone, { short: true })} · ${formatCurrency(selected.value, true)}` : "Period opening · $0.00" : "Cumulative journal P&L"}</p>
+      <p className="min-h-4 px-0.5 text-[10.5px] text-ink-tertiary" aria-live="polite">{selected ? selected.time ? `${formatDateTime(selected.time, timezone, { short: true })} · ${signedPips(selected.value)}` : "Period opening · 0 pips" : "Cumulative journal P&L in pips"}</p>
     </div>}
   </section>;
 }
@@ -92,6 +92,12 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
   const invalidRange = mode === "custom" && !!from && !!to && from > to;
   const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "all" ? true : mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
   const summary = useMemo(() => summarizePerformance(filtered), [filtered]);
+  const netPips = useMemo(() => filtered.reduce((total, entry) => {
+    const pipSize = pips[entry.symbol];
+    if (!pipSize || !Number.isFinite(entry.entryPrice) || !Number.isFinite(entry.exitPrice)) return total;
+    const signedMove = entry.direction === "SELL" ? entry.entryPrice - entry.exitPrice : entry.exitPrice - entry.entryPrice;
+    return total + signedMove / pipSize;
+  }, 0), [filtered]);
   const points = useMemo(() => {
     let accumulated = 0;
     let activeMonth = "";
@@ -104,7 +110,11 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
         curve.push({ time: null, value: 0 });
       }
       activeMonth = entryMonth;
-      accumulated += entry.pnlAmount;
+      const pipSize = pips[entry.symbol];
+      if (pipSize) {
+        const signedMove = entry.direction === "SELL" ? entry.entryPrice - entry.exitPrice : entry.exitPrice - entry.entryPrice;
+        accumulated += signedMove / pipSize;
+      }
       curve.push({ time: entry.tradedAt, value: accumulated });
     }
     return curve;
@@ -126,7 +136,7 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
     {!entries && !error ? <PanelSkeleton rows={6} /> : invalidRange ? <ErrorBanner message="The end date must be on or after the start date." /> : entries && <>
       <section className="space-y-2.5" aria-label="Period performance">
         <SectionLabel>{mode === "all" ? "All history" : mode === "months" ? formatMonthLabel(monthValue) : mode === "weeks" ? weekLabel(weekValue) : "Custom period"}</SectionLabel>
-        <div className="grid grid-cols-3 gap-2"><KpiStat label="Win rate" value={summary.winRate === null ? "0%" : `${summary.winRate}%`} tone="accent" featured /><KpiStat label="Net P&L" value={signedUsd(summary.net)} tone={summary.net < 0 ? "bear" : summary.net > 0 ? "bull" : "neutral"} featured /><KpiStat label="Trades" value={summary.trades} featured /></div>
+        <div className="grid grid-cols-3 gap-2"><KpiStat label="Win rate" value={summary.winRate === null ? "0%" : `${summary.winRate}%`} tone="accent" featured /><KpiStat label="Net P&L" value={signedPips(netPips)} tone={netPips < 0 ? "bear" : netPips > 0 ? "bull" : "neutral"} featured /><KpiStat label="Trades" value={summary.trades} featured /></div>
       </section>
       <Curve key={`${mode}-${monthValue}-${weekValue}-${from}-${to}`} points={points} timezone={timezone} />
       <section className="space-y-2.5" aria-label="Journal trades">
@@ -139,10 +149,10 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
             return <li key={entry.id} className="freyr-row flex items-start justify-between gap-2 p-3.5 sm:gap-3.5 sm:p-4">
               <span className={cn("grid size-9 shrink-0 place-items-center rounded-full border sm:size-10", positive ? "border-bull/30 bg-bull/8 text-bull" : negative ? "border-bear/30 bg-bear/8 text-bear" : "border-outline text-ink-secondary")}><Glyph size={16} aria-hidden="true" /></span>
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[14px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? signedUsd(entry.pnlAmount) : `${move > 0 ? "+" : ""}${integer.format(move)} pips`}</strong><span className="tabular-nums text-ink-secondary">{entry.pnlR > 0 ? "+" : ""}{entry.pnlR.toFixed(1)}R</span></p>
+                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[14px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? "Pips unavailable" : signedPips(move)}</strong><span className="tabular-nums text-ink-secondary">{entry.pnlR > 0 ? "+" : ""}{entry.pnlR.toFixed(1)}R</span></p>
                 <p className="mt-0.5 truncate text-[11px] text-ink-secondary" title={`${instrument(entry.symbol)} · ${entry.strategyName}`}>{instrument(entry.symbol)} · {entry.strategyName}</p>
               </div>
-              <div className="shrink-0 text-right"><time className="text-[11px] text-ink-secondary" dateTime={entry.tradedAt} title={formatDateTime(entry.tradedAt, timezone)}>{formatTimeAgo(entry.tradedAt)}</time>{move !== null && <p className="text-[10.5px] font-medium tabular-nums text-ink-tertiary">{signedUsd(entry.pnlAmount)}</p>}</div>
+              <div className="shrink-0 text-right"><time className="text-[11px] text-ink-secondary" dateTime={entry.tradedAt} title={formatDateTime(entry.tradedAt, timezone)}>{formatTimeAgo(entry.tradedAt)}</time>{move !== null && <p className="text-[10.5px] font-medium tabular-nums text-ink-tertiary">{instrument(entry.symbol)}</p>}</div>
             </li>;
           })}</ul>
           {filtered.length > 12 && !showAll && <Button variant="secondary" size="sm" onClick={() => setShowAll(true)}>Show all trades</Button>}
