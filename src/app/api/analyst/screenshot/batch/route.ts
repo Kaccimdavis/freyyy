@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { z } from "zod";
 import { getActiveUser } from "@/lib/auth";
+import { db } from "@/db";
+import { aiAnalyses } from "@/db/schema";
 import { fetchModFlowAnalysisMarketData } from "@/lib/modflow-client";
 import { readFourTimeframeCharts } from "@/lib/chart-vision";
 import { runModFlowAnalysis } from "@/lib/engines/modflow";
@@ -208,9 +210,63 @@ export async function POST(req: NextRequest) {
       noTradeReason: validSetup ? "" : "Screenshot/engine disagreement, unreadable chart, insufficient confluence, or invalid risk geometry.",
       evidence,
     };
+    const entryPrice = validSetup ? (entryLow + entryHigh) / 2 : currentPrice;
+    const riskReward = validSetup
+      ? Math.abs(targetPrice - entryPrice) / Math.max(Math.abs(entryPrice - stop), Number.EPSILON)
+      : 0;
+    const saved = await db.insert(aiAnalyses).values({
+      userId: user.id,
+      symbol: "XAUUSD",
+      timeframes: [...frames],
+      currentPrice,
+      direction: verdict === "NO TRADE" ? "NEUTRAL" : verdict,
+      setupState: validSetup ? "VALID" : "INVALID",
+      setupExplanation: analysis.thesis,
+      engineBreakdown: readings.map((reading) => ({
+        engine: `${reading.timeframe.toUpperCase()} ModFlow + Chart Vision`,
+        weight: 25,
+        bias: reading.engineBias,
+        score: reading.vision.confidence,
+        summary: `Engine: ${reading.engineBias}; Vision: ${reading.vision.direction}; structure: ${reading.engineStructure}.`,
+        evidence: [...reading.vision.evidence, ...reading.validationNotes],
+        dataStatus: depth.status === "LIVE" ? "LIVE" : "UNAVAILABLE",
+      })),
+      supportingEvidence: evidence.map((item) => `${item.label}: ${item.detail}`),
+      keyLevels: readings.flatMap((reading) => reading.levels.map((level) => ({
+        label: `${reading.timeframe.toUpperCase()} ${level.label}`,
+        price: level.price,
+        kind: level.kind,
+      }))),
+      liquidityTargets: analysis.targets.map((target) => ({
+        label: target.label, price: target.price, side: verdict === "BULLISH" ? "ABOVE" : "BELOW",
+      })),
+      entryConditions: analysis.executionPlan,
+      entryPrice,
+      stopLoss: validSetup ? stop : currentPrice,
+      legacyPartialTarget: null,
+      takeProfit: validSetup ? targetPrice : currentPrice,
+      riskReward,
+      confidenceScore: analysis.confidence,
+      confidenceThreshold: 65,
+      invalidationConditions: [analysis.invalidation, analysis.noTradeReason].filter(Boolean),
+      scenarios: [{
+        title: validSetup ? `${verdict} setup` : "No-trade assessment",
+        bias: verdict === "NO TRADE" ? "NEUTRAL" : verdict,
+        probability: analysis.confidence,
+        trigger: analysis.executionPlan,
+        target: validSetup ? targetPrice.toFixed(2) : "No target",
+        invalidation: analysis.invalidation,
+      }],
+      chartScreenshot: parsed.data.charts.find((chart) => chart.timeframe === "4h")?.imageDataUrl ?? null,
+      chartSnapshot: null,
+      dataSource: live.source,
+      dataStatus: depth.status,
+    }).returning({ id: aiAnalyses.id, createdAt: aiAnalyses.createdAt });
+
     return NextResponse.json({
       analysis, readings, market: "XAUUSD", source: live.source, dataAgeMs: live.data_age_ms,
       orderBookStatus: depth.status, visionUsed: true, generatedAt: new Date().toISOString(),
+      savedAnalysisId: saved[0]?.id,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Combined screenshot analysis failed:", error);
