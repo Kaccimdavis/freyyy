@@ -87,7 +87,8 @@ export async function POST(req: NextRequest) {
       {label:"Volume-profile location",points:direction==="BULLISH"?(last.currentPrice>=last.poc?5:0):direction==="BEARISH"?(last.currentPrice<=last.poc?5:0):0,detail:"Price relative to point of control"},
       {label:"Lower-timeframe agreement",points:lower.every(x=>x.bias===direction)?5:0,detail:"1H and 15M direction agreement"},
     ];
-    const evidenceScore = Math.round(evidence.reduce((s,x)=>s+x.points,0));\n    // Three aligned timeframes qualify the directional call; the 70 floor is a confluence score, not a win probability.\n    const confidence = direction==="NO TRADE" ? Math.min(49,evidenceScore) : Math.min(95,Math.max(70,evidenceScore));
+    const evidenceScore = Math.round(evidence.reduce((s,x)=>s+x.points,0));
+    const confidence = direction==="NO TRADE" ? Math.min(49,evidenceScore) : Math.min(95,evidenceScore);
     const currentPrice = last.currentPrice;
     const atrProxy = computeAtr(executionCandles) ?? currentPrice*0.001;
     const matchingZone = zones.sort((a,b)=>Math.abs((a.high+a.low)/2-currentPrice)-Math.abs((b.high+b.low)/2-currentPrice))[0];
