@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const frames = ["4h", "1h", "15m", "5m"] as const;
-const ms: Record<(typeof frames)[number], number> = { "5m": 300000, "15m": 900000, "1h": 3600000, "4h": 14400000 };
+const frames = ["1d", "4h", "1h", "15m"] as const;
+const ms: Record<(typeof frames)[number], number> = { "15m": 900000, "1h": 3600000, "4h": 14400000, "1d": 86400000 };
 const Input = z.object({ symbol: z.literal("XAUUSD") });
 
 function aggregate(candles: Awaited<ReturnType<typeof fetchModFlowAnalysisMarketData>>["candles"], timeframe: (typeof frames)[number], now: number): Candle[] {
@@ -69,22 +69,22 @@ export async function POST(req: NextRequest) {
     const sweeps = structureEvents.filter(x=>x.type==="SWEEP" || x.type==="STOP_HUNT");
     const bos = structureEvents.filter(x=>x.type==="BOS" || x.type==="CHOCH");
     const zones = readings.flatMap(x=>x.zones).filter(x=>!x.mitigated && x.direction===direction);
-    const executionCandles = aggregate(live.candles, "5m", now);
+    const executionCandles = aggregate(live.candles, "15m", now);
     const orderFlowSupport = direction==="BULLISH" ? last.delta>0 && last.bidPressurePct!==null && last.bidPressurePct>50 : direction==="BEARISH" ? last.delta<0 && last.askPressurePct!==null && last.askPressurePct>50 : false;
     const recentExecutionStart = executionCandles.at(-3)?.time ?? 0;
     const deltaFlipConfirmed = last.flowEvents.some(x=>x.time>=recentExecutionStart && x.type==="DELTA_FLIP" && x.side===direction);
     const absorptionConfirmed = last.flowEvents.some(x=>x.time>=recentExecutionStart && x.type==="ABSORPTION" && x.side===direction);
     const evidence = [
       {label:"Multi-timeframe trend and structure alignment",points:aligned>=4?20:aligned===3?15:0,detail:`${aligned}/4 timeframes aligned`},
-      {label:"Higher-timeframe agreement",points:higher.every(x=>x.bias===direction && x.structure!== (direction==="BULLISH"?"BEARISH":"BULLISH"))?15:0,detail:"4H and 1H direction check"},
+      {label:"Higher-timeframe agreement",points:higher.every(x=>x.bias===direction && x.structure!== (direction==="BULLISH"?"BEARISH":"BULLISH"))?15:0,detail:"1D and 4H direction check"},
       {label:"Break of structure / change of character",points:bos.some(x=>x.direction===direction)?15:0,detail:`${bos.filter(x=>x.direction===direction).length} matching BOS/CHOCH events`},
       {label:"Liquidity sweep",points:sweeps.some(x=>x.direction===direction)?15:0,detail:`${sweeps.filter(x=>x.direction===direction).length} matching liquidity sweeps`},
       {label:"Unmitigated supply/demand zone",points:zones.length?10:0,detail:`${zones.length} matching unmitigated zones`},
-      {label:"Delta flip",points:deltaFlipConfirmed && last.hasAggressorVolume?10:0,detail:deltaFlipConfirmed && last.hasAggressorVolume?"Execution timeframe delta flipped with exchange aggressor-side volume":"No verified execution-timeframe delta flip"},
-      {label:"Absorption",points:absorptionConfirmed && last.hasAggressorVolume?10:0,detail:absorptionConfirmed && last.hasAggressorVolume?"Execution timeframe shows opposing aggressor pressure rejected at the candle extreme; this is a candle/volume pattern, not proof of hidden orders":"No verified execution-timeframe absorption pattern"},
+      {label:"Delta flip",points:deltaFlipConfirmed && last.hasAggressorVolume?10:0,detail:deltaFlipConfirmed && last.hasAggressorVolume?"15M delta flipped with exchange aggressor-side volume":"No verified 15M delta flip"},
+      {label:"Absorption",points:absorptionConfirmed && last.hasAggressorVolume?10:0,detail:absorptionConfirmed && last.hasAggressorVolume?"15M shows opposing aggressor pressure rejected at the candle extreme; this is a candle/volume pattern, not proof of hidden orders":"No verified 15M absorption pattern"},
       {label:"Live order-book confirmation",points:orderFlowSupport?10:0,detail:orderFlowSupport?"Live bid/ask depth and delta support direction":"Live order-book pressure does not confirm direction"},
       {label:"Volume-profile location",points:direction==="BULLISH"?(last.currentPrice>=last.poc?5:0):direction==="BEARISH"?(last.currentPrice<=last.poc?5:0):0,detail:"Price relative to point of control"},
-      {label:"Lower-timeframe agreement",points:lower.every(x=>x.bias===direction)?5:0,detail:"15M and execution timeframe agreement"},
+      {label:"Lower-timeframe agreement",points:lower.every(x=>x.bias===direction)?5:0,detail:"1H and 15M direction agreement"},
     ];
     const confidence = direction==="NO TRADE" ? Math.min(49,Math.round(evidence.reduce((s,x)=>s+x.points,0))) : Math.min(95,evidence.reduce((s,x)=>s+x.points,0));
     const currentPrice = last.currentPrice;
