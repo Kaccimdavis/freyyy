@@ -149,6 +149,8 @@ export interface ModFlowAnalysisMarketData {
   source: string;
   observed_at: number;
   data_age_ms: number;
+  current_price: number;
+  last_tick_at: number;
   candles: Array<{ timestamp_ms: number; open: number; high: number; low: number; close: number; volume: number; buy_volume: number; sell_volume: number }>;
   orderbook: { timestamp_ms: number; stale: boolean; bids: Array<{ price: number; quantity: number }>; asks: Array<{ price: number; quantity: number }> } | null;
 }
@@ -203,6 +205,8 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
   if (data.ok !== true || data.engine !== "modflow" || data.symbol !== "XAUUSD" ||
       data.provider_symbol !== "XAUUSDT" || typeof data.source !== "string" ||
       typeof data.observed_at !== "number" || typeof data.data_age_ms !== "number" ||
+      typeof data.current_price !== "number" || !Number.isFinite(data.current_price) || data.current_price <= 0 ||
+      typeof data.last_tick_at !== "number" || !Number.isFinite(data.last_tick_at) ||
       data.data_age_ms < 0 || data.data_age_ms > 180_000 || !Array.isArray(data.candles)) {
     throw new Error("ModFlow market data failed identity or freshness validation");
   }
