@@ -7,11 +7,8 @@ import {
   Bell,
   BookOpen,
   CandlestickChart as CandleIcon,
-  Compass,
   Ellipsis,
-  FlaskConical,
   History,
-  Layers,
   LayoutGrid,
   Menu,
   Newspaper,
@@ -19,7 +16,6 @@ import {
   PanelLeftOpen,
   Radio,
   Settings,
-  Shield,
   SlidersHorizontal,
   TrendingUp,
   User,
@@ -46,10 +42,6 @@ const OverviewView = dynamic(() => import("@/components/modules/OverviewView").t
 const MarketsView = dynamic(() => import("@/components/modules/MarketsView").then((m) => m.MarketsView), { loading: () => <ModuleSkeleton /> });
 const AiAnalystView = dynamic(() => import("@/components/modules/AiAnalystView").then((m) => m.AiAnalystView), { loading: () => <ModuleSkeleton /> });
 const ModFlowView = dynamic(() => import("@/components/modules/ModFlowView").then((m) => m.ModFlowView), { loading: () => <ModuleSkeleton /> });
-const LiquidityView = dynamic(() => import("@/components/modules/LiquidityView").then((m) => m.LiquidityView), { loading: () => <ModuleSkeleton /> });
-const StrategiesView = dynamic(() => import("@/components/modules/StrategiesView").then((m) => m.StrategiesView), { loading: () => <ModuleSkeleton /> });
-const BacktestingView = dynamic(() => import("@/components/modules/BacktestingView").then((m) => m.BacktestingView), { loading: () => <ModuleSkeleton /> });
-const RiskView = dynamic(() => import("@/components/modules/RiskView").then((m) => m.RiskView), { loading: () => <ModuleSkeleton /> });
 const CalendarView = dynamic(() => import("@/components/modules/CalendarView").then((m) => m.CalendarView), { loading: () => <ModuleSkeleton /> });
 const JournalView = dynamic(() => import("@/components/modules/JournalView").then((m) => m.JournalView), { loading: () => <ModuleSkeleton /> });
 const AnalyticsView = dynamic(() => import("@/components/modules/AnalyticsView").then((m) => m.AnalyticsView), { loading: () => <ModuleSkeleton /> });
@@ -80,15 +72,6 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { id: "analyst", label: "Analyze", title: "Chart Analysis", subtitle: "Top-down read with entry, stop and targets", icon: TrendingUp },
       { id: "calendar", label: "News", title: "News", subtitle: "Gold calls and the Forex Factory calendar", icon: Newspaper },
       { id: "modflow", label: "ModFlow", title: "ModFlow", subtitle: "Order flow, volume delta, CVD & L2 depth", icon: Activity },
-      { id: "liquidity", label: "Liquidity", title: "Liquidity", subtitle: "Pools, session ranges, FVGs & blocks", icon: Layers },
-    ],
-  },
-  {
-    label: "Systems",
-    items: [
-      { id: "strategies", label: "Strategies", title: "Strategies", subtitle: "Rule builder & multi-timeframe models", icon: Compass },
-      { id: "backtesting", label: "Backtesting", title: "Backtesting", subtitle: "Simulated historical strategy engine", icon: FlaskConical },
-      { id: "risk", label: "Risk", title: "Risk Management", subtitle: "Capital protection & position sizing", icon: Shield },
     ],
   },
   {
@@ -180,9 +163,6 @@ export function FreyrShell({
   const [appearance, setAppearance] = useState<AppearanceMode>(initialAppearance);
   const appliedInitialAppearance = useRef(false);
   const [monitorTick, setMonitorTick] = useState(0);
-  const [backtestTarget, setBacktestTarget] = useState<{ strategyId: number | null; symbol?: string }>({
-    strategyId: null,
-  });
 
   // Apply and follow the selected appearance
   useEffect(() => {
@@ -287,11 +267,6 @@ export function FreyrShell({
     <Ellipsis size={21} strokeWidth={1.8} aria-hidden="true" />
     {unread > 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full freyr-selection-dot" />}
   </button></span>;
-
-  const handleBacktestStrategy = (strategyId: number, symbol: string) => {
-    setBacktestTarget({ strategyId, symbol });
-    navigate("backtesting");
-  };
 
   const statusDot =
     gold.status === "UNAVAILABLE" ? "bg-bear" : "bg-ink-secondary";
@@ -478,16 +453,6 @@ export function FreyrShell({
             {tab === "analyst" && <AiAnalystView timezone={timezone} onNavigate={navigate} navigation={navigation} />}
             {tab === "signals" && <SignalsView timezone={timezone} monitorTick={monitorTick} gold={gold} navigation={navigation} onMarkets={(symbol) => { setSelectedSymbol(symbol); navigate("markets"); }} />}
             {tab === "modflow" && <ModFlowView timezone={timezone} />}
-            {tab === "liquidity" && <LiquidityView timezone={timezone} />}
-            {tab === "strategies" && <StrategiesView onBacktestStrategy={handleBacktestStrategy} onNavigate={navigate} />}
-            {tab === "backtesting" && (
-              <BacktestingView
-                initialStrategyId={backtestTarget.strategyId}
-                initialSymbol={backtestTarget.symbol}
-                timezone={timezone}
-              />
-            )}
-            {tab === "risk" && <RiskView />}
             {tab === "calendar" && <CalendarView timezone={timezone} navigation={navigation} />}
             {tab === "journal" && <JournalView timezone={timezone} />}
             {tab === "analytics" && <AnalyticsView timezone={timezone} navigation={navigation} onJournal={() => navigate("journal")} />}
