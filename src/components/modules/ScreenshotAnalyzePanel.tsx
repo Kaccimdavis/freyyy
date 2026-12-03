@@ -98,7 +98,7 @@ export function ScreenshotAnalyzePanel() {
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {TIMEFRAMES.map((timeframe, index) => <div key={timeframe} className="rounded-lg border border-outline bg-inset p-3">
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Timeframe {index + 1}</div>
+            <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Timeframe</div>
             <div className="mt-1 text-lg font-bold text-ink">{timeframe.toUpperCase()}</div>
             <div className="mt-1 text-[9px] text-ink-secondary">Completed candles</div>
           </div>)}
@@ -133,14 +133,27 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>01 · Top-down analysis</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">What each timeframe is showing</h2></div>
+          <div><SectionLabel>Higher-timeframe alignment status</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">{analysis.verdict === "NO TRADE" ? "Mixed or insufficient alignment" : analysis.verdict === "BULLISH" ? "Bullish alignment" : "Bearish alignment"}</h2></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {analysis.timeframeAnalysis.map(item => {
+              const aligned = analysis.verdict !== "NO TRADE" && item.bias.toUpperCase().includes(analysis.verdict === "BULLISH" ? "BULL" : "BEAR");
+              return <div key={item.timeframe} className="rounded-lg border border-outline bg-panel/50 p-3">
+                <div className="text-[10px] font-semibold text-ink-secondary">{item.timeframe}</div>
+                <div className={`mt-1 text-[11px] font-bold ${aligned ? "text-bull" : "text-ink-secondary"}`}>{item.bias}</div>
+              </div>;
+            })}
+          </div>
+        </section>
+
+        <section className="freyr-panel space-y-3 p-4 sm:p-5">
+          <div><SectionLabel>Top-down by timeframe</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">What each timeframe is showing</h2></div>
           <div className="space-y-2">
             {analysis.timeframeAnalysis.map((item, index) => {
               const bullish = item.bias.toUpperCase().includes("BULL");
               const bearish = item.bias.toUpperCase().includes("BEAR");
               return <div key={item.timeframe} className="rounded-lg border border-outline bg-panel/50 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2"><span className="grid size-6 place-items-center rounded-md bg-inset text-[10px] font-bold text-ink-secondary">{index + 1}</span><span className="text-[12px] font-bold text-ink">{item.timeframe}</span></div>
+                  <div className="flex items-center gap-2"><span className="text-[12px] font-bold text-ink">{item.timeframe}</span></div>
                   <span className={`inline-flex items-center gap-1 text-[10px] font-bold ${bullish ? "text-bull" : bearish ? "text-bear" : "text-ink-secondary"}`}>{bullish ? <TrendingUp size={13}/> : bearish ? <TrendingDown size={13}/> : <Minus size={13}/>} {item.bias}</span>
                 </div>
                 <p className="mt-2 text-[11px] leading-relaxed text-ink-secondary">{item.reading}</p>
@@ -150,7 +163,7 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>02 · ModFlow order-flow engine</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Order-flow evidence</h2></div>
+          <div><SectionLabel>Order-flow engine readings</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Order-flow evidence</h2></div>
           <div className="rounded-lg border border-outline bg-panel/50 p-3">
             <div className="flex items-center gap-2"><Activity size={15} className="text-ink-secondary"/><span className="text-[11px] font-semibold text-ink">Strongest measured timeframe</span></div>
             <div className="mt-1 text-lg font-bold text-ink">{strongestFlow?.timeframe.toUpperCase() ?? "—"}</div>
@@ -185,7 +198,7 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>03 · Trade levels</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Entry · Stop loss · Take profit</h2></div>
+          <div><SectionLabel>Trade levels</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Entry · Stop loss · Take profit</h2></div>
           {analysis.verdict === "NO TRADE" ? <p className="rounded-lg bg-panel p-3 text-[11px] text-ink-secondary">No entry is recommended. Wait for the stated conditions to develop.</p> : <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <div className="rounded-lg border border-outline bg-panel p-3"><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">Entry zone</div><div className="mt-1 text-[13px] font-bold text-ink">{price(analysis.entryZone.low)} – {price(analysis.entryZone.high)}</div></div>
@@ -198,14 +211,19 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>04 · Execution plan</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">How to approach the setup</h2></div>
+          <div><SectionLabel>Invalidation</SectionLabel></div>
+          <p className="text-[11px] leading-relaxed text-ink">{analysis.invalidation}</p>
+        </section>
+
+        <section className="freyr-panel space-y-3 p-4 sm:p-5">
+          <div><SectionLabel>Risk</SectionLabel></div>
+          <p className="text-[11px] leading-relaxed text-ink">{analysis.risk}</p>
+        </section>        <section className="freyr-panel space-y-3 p-4 sm:p-5">
+          <div><SectionLabel>Trade plan</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">How to approach the setup</h2></div>
           <p className="text-[11px] leading-relaxed text-ink-secondary">{analysis.executionPlan}</p>
         </section>
 
-        <section className="freyr-panel grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
-          <div><SectionLabel>05 · Invalidation</SectionLabel><p className="mt-1 text-[11px] leading-relaxed text-ink">{analysis.invalidation}</p></div>
-          <div><SectionLabel>06 · Risk</SectionLabel><p className="mt-1 text-[11px] leading-relaxed text-ink">{analysis.risk}</p></div>
-        </section>
+
 
         <Button size="md" variant="secondary" className="w-full" onClick={reset}><RotateCcw size={14}/> Analyze new charts</Button>
         <p className="text-center text-[9px] text-ink-tertiary">Deterministic market-data assessment · Not a published Freyr trading signal.</p>
