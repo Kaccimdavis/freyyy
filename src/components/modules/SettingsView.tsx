@@ -12,12 +12,11 @@ import {
   Monitor,
   Pencil,
   Receipt,
-  RefreshCw,
   Scale,
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import type { BrokerConfig, ChartPreferences, NotificationPreferences } from "@/db/schema";
+import type { BrokerConfig, NotificationPreferences } from "@/db/schema";
 import type { AppearanceMode } from "@/db/schema";
 import type { FeedHealthRecord, Timeframe } from "@/lib/market-data";
 import {
@@ -156,7 +155,6 @@ export function SettingsView({
   const [timezone, setTimezone] = useState("UTC");
   const [defaultSymbol, setDefaultSymbol] = useState("XAUUSD");
   const [defaultTimeframe, setDefaultTimeframe] = useState<Timeframe>("15m");
-  const [chartPrefs, setChartPrefs] = useState<ChartPreferences | null>(null);
   const [broker, setBroker] = useState<BrokerConfig | null>(null);
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [prefBusy, setPrefBusy] = useState(false);
@@ -197,7 +195,6 @@ export function SettingsView({
       setTimezone(j.user.timezone);
       setDefaultSymbol(j.user.defaultSymbol);
       setDefaultTimeframe(j.user.defaultTimeframe);
-      setChartPrefs(j.user.chartPrefs);
       setBroker(j.user.brokerConfig);
       setPrefs({ ...j.user.notificationPrefs, promos: j.user.notificationPrefs?.promos ?? false });
     } catch (e) {
@@ -399,8 +396,7 @@ export function SettingsView({
       {msg && <div className="rounded-2xl border border-bull/25 bg-bull/[0.08] px-3.5 py-2 text-[11.5px] text-bull">{msg}</div>}
       {err && <ErrorBanner message={err} />}
 
-      {/* Profile card */}
-      <section className="freyr-panel p-4">
+      <details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><Pencil className="h-4 w-4 text-ink-secondary" />Profile & account</span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5"><section className="freyr-panel p-4">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => avatarInput.current?.click()} className="group relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border border-outline bg-inset text-[18px] font-semibold text-ink-secondary" aria-label="Change profile picture">{avatar ? <img src={avatar} alt="Profile" className="size-full object-cover" /> : initials || "F"}<span className="absolute inset-0 grid place-items-center bg-black/55 text-[9px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">EDIT</span></button>
           <input ref={avatarInput} type="file" accept="image/*" className="hidden" onChange={(e) => handleAvatar(e.target.files?.[0])} />
@@ -515,9 +511,9 @@ export function SettingsView({
             </form>
           </div>
         )}
-      </section>
+      </section></div></details>
 
-      {/* Appearance */}
+<details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><Monitor className="h-4 w-4 text-ink-secondary" /><span>Appearance</span></span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5">
       <div className="space-y-1.5">
         <SectionLabel className="px-1">Appearance</SectionLabel>
         <div className="freyr-row flex items-center justify-between gap-2 px-3.5 py-2.5">
@@ -539,9 +535,9 @@ export function SettingsView({
             ariaLabel="Appearance"
           />
         </div>
-      </div>
+      </div></div></details>
 
-      {/* Notifications */}
+<details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><SlidersHorizontal className="h-4 w-4 text-ink-secondary" /><span>Notifications</span></span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5">
       <div className="space-y-1.5">
         <SectionLabel className="px-1">Notifications</SectionLabel>
         <div className="freyr-row divide-y divide-ink/[0.06]">
@@ -584,53 +580,9 @@ export function SettingsView({
             </>
           )}
         </div>
-      </div>
+      </div></div></details>
 
-      {/* Chart preferences */}
-      {chartPrefs && (
-        <div className="space-y-1.5">
-          <SectionLabel className="px-1">Charts</SectionLabel>
-          <div className="freyr-row divide-y divide-ink/[0.06]">
-            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-              <div className="text-[12px] font-semibold text-ink">Hollow candles</div>
-              <Switch
-                checked={chartPrefs.candleStyle === "hollow"}
-                onChange={(v) => {
-                  const next: ChartPreferences = { ...chartPrefs, candleStyle: v ? "hollow" : "candles" };
-                  setChartPrefs(next);
-                  patch({ chartPrefs: next }, "Chart style saved.");
-                }}
-                label="Hollow candles"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-              <div className="text-[12px] font-semibold text-ink">Volume bars</div>
-              <Switch
-                checked={Boolean(chartPrefs.showVolume)}
-                onChange={(v) => {
-                  const next: ChartPreferences = { ...chartPrefs, showVolume: v };
-                  setChartPrefs(next);
-                  patch({ chartPrefs: next }, "Volume display saved.");
-                }}
-                label="Volume bars"
-              />
-            </div>
-            <button
-              type="button"
-              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left"
-              onClick={() => patch({ flushCache: true }, "Market cache cleared.")}
-            >
-              <div className="flex items-center gap-2.5">
-                <RefreshCw className="h-3.5 w-3.5 text-ink-secondary" />
-                <div className="text-[12px] font-semibold text-ink">Refresh market cache</div>
-              </div>
-              <span className="text-[10.5px] text-ink-secondary">{data.feeds.filter((f) => f.status === "LIVE").length} of {data.feeds.length} feeds responding</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Legal & support */}
+<details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-ink-secondary" /><span>Legal & support</span></span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5">
       <div className="space-y-1.5">
         <SectionLabel className="px-1">Legal & support</SectionLabel>
         <div className="space-y-1.5">
@@ -638,7 +590,7 @@ export function SettingsView({
             <Row key={row.href} {...row} href={row.href} />
           ))}
         </div>
-      </div>
+      </div></div></details>
 
       {/* Services */}
       {broker && (
