@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, ChevronsUpDown, Minus } from "lucide-react";
-import { Button, EmptyState, ErrorBanner, INPUT_CLS, KpiStat, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatCurrency, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, EmptyState, ErrorBanner, INPUT_CLS, KpiStat, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
 import { calendarDay, mondayOf, summarizePerformance, weekLabel, type PerformanceEntry } from "@/lib/performance";
 
 type Period = "all" | "months" | "weeks" | "custom";
