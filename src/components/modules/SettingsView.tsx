@@ -396,7 +396,7 @@ export function SettingsView({
       {msg && <div className="rounded-2xl border border-bull/25 bg-bull/[0.08] px-3.5 py-2 text-[11.5px] text-bull">{msg}</div>}
       {err && <ErrorBanner message={err} />}
 
-      <details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><Pencil className="h-4 w-4 text-ink-secondary" />Profile & account</span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5"><section className="freyr-panel p-4">
+      <section className="freyr-panel p-4">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => avatarInput.current?.click()} className="group relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border border-outline bg-inset text-[18px] font-semibold text-ink-secondary" aria-label="Change profile picture">{avatar ? <img src={avatar} alt="Profile" className="size-full object-cover" /> : initials || "F"}<span className="absolute inset-0 grid place-items-center bg-black/55 text-[9px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">EDIT</span></button>
           <input ref={avatarInput} type="file" accept="image/*" className="hidden" onChange={(e) => handleAvatar(e.target.files?.[0])} />
@@ -511,7 +511,7 @@ export function SettingsView({
             </form>
           </div>
         )}
-      </section></div></details>
+      </section>
 
 <details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><Monitor className="h-4 w-4 text-ink-secondary" /><span>Appearance</span></span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5">
       <div className="space-y-1.5">
