@@ -116,6 +116,10 @@ export async function POST(req: NextRequest) {
       executionPlan:validSetup?`Wait for price to revisit ${entryLow.toFixed(2)}–${entryHigh.toFixed(2)} and require the execution timeframe to retain ${verdict} structure before entry.`:"Stand aside until the rule-based conditions align.",
       noTradeReason:validSetup?"":"Fewer than three timeframes aligned, confluence score below 70, or entry/stop/target geometry was invalid.",
       evidence,
+      tradeScenarios: {
+        buy: { entry: (entryLow + entryHigh) / 2, stopLoss: entryLow - Math.max(atrProxy, entryHigh - entryLow), takeProfit: entryHigh + Math.max(atrProxy, entryHigh - entryLow) * 1.8 },
+        sell: { entry: (entryLow + entryHigh) / 2, stopLoss: entryHigh + Math.max(atrProxy, entryHigh - entryLow), takeProfit: entryLow - Math.max(atrProxy, entryHigh - entryLow) * 1.8 },
+      },
     };
     return NextResponse.json({ analysis, readings, market:"XAUUSD", source:live.source, dataAgeMs:live.data_age_ms, orderBookStatus:depth.status, generatedAt:new Date().toISOString() }, { headers:{"Cache-Control":"private, no-store"} });
   } catch (error) {
