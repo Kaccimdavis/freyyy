@@ -61,7 +61,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
   const line = points.map((value, index) => `${(3 + index * 115 / Math.max(1, points.length - 1)).toFixed(1)},${high === low ? 18 : (35 - (value - low) / (high - low) * 30).toFixed(1)}`).join(" ");
   const digits = Math.min(5, Math.max(2, quote?.decimals ?? 2));
 
-  return <section className="freyr-panel p-3.5 sm:p-5" aria-label="Market watch" aria-roledescription="carousel" onKeyDown={(event) => {
+  return <section className="freyr-panel px-3 py-2.5 sm:px-3.5 sm:py-3" aria-label="Market watch" aria-roledescription="carousel" onKeyDown={(event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     setPosition((index) => (index + (event.key === "ArrowRight" ? 1 : MARKETS.length - 1)) % MARKETS.length);
@@ -78,22 +78,22 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
       }}
       onPointerCancel={() => { startX.current = null; }}
       onClick={() => { if (!ignoreClick.current) onOpen(symbol); ignoreClick.current = false; }}>
-      <span className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[14px] font-bold tracking-tight text-ink sm:text-[16px]">{label}</span>
-        <span className="flex flex-wrap items-center gap-1.5">
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-bold tracking-tight text-ink sm:text-[13px]">{label}</span>
+        <span className="flex items-center gap-1.5">
           {quote ? <DataStatusBadge status={quote.status} /> : <span className="text-[10px] text-ink-secondary">Loading quote…</span>}
           {change !== null && <span className={cn("rounded-full border px-2 py-[2px] text-[11px] font-semibold tabular-nums", rising ? "border-bull/30 bg-bull/8 text-bull" : "border-bear/30 bg-bear/8 text-bear")} title="24-hour change">{formatPct(change)}</span>}
         </span>
       </span>
-      <span className="mt-2.5 flex items-end justify-between gap-2">
-        <span className="whitespace-nowrap text-[clamp(20px,6vw,31px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(quote?.price, digits)}</span>
-        {points.length > 1 && <svg viewBox="0 0 121 39" className="freyr-sparkline h-9 w-[34%] max-w-40" role="img" aria-label={`Recent ${label} prices`}><polyline points={line} fill="none" stroke={rising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
+      <span className="mt-1 flex items-center justify-between gap-2">
+        <span className="whitespace-nowrap text-[clamp(17px,4.5vw,22px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(quote?.price, digits)}</span>
+        {points.length > 1 && <svg viewBox="0 0 121 39" className="freyr-sparkline h-5 w-[25%] max-w-24" role="img" aria-label={`Recent ${label} prices`}><polyline points={line} fill="none" stroke={rising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
       </span>
-      <span className="mt-1.5 flex justify-between gap-2 text-[10.5px] tabular-nums text-ink-secondary sm:text-[12px]" aria-label="24-hour low and high"><span><span className="text-ink-tertiary">L</span> {formatPrice(quote?.low, digits)}</span><span><span className="text-ink-tertiary">H</span> {formatPrice(quote?.high, digits)}</span></span>
+      <span className="mt-0.5 flex justify-between gap-2 text-[9px] tabular-nums text-ink-secondary sm:text-[10px]" aria-label="24-hour low and high"><span><span className="text-ink-tertiary">L</span> {formatPrice(quote?.low, digits)}</span><span><span className="text-ink-tertiary">H</span> {formatPrice(quote?.high, digits)}</span></span>
     </button>
-    <div className="mt-1.5 flex items-center justify-center" aria-label="Preview a market">
-      {MARKETS.map((market, index) => <button type="button" key={market.symbol} aria-label={`Preview ${market.label}`} aria-pressed={position === index} onClick={() => setPosition(index)} className="grid h-6 w-7 place-items-center rounded-md">
-        <span className={cn("h-[5px] rounded-full", position === index ? "w-4 freyr-selection-dot" : "w-[5px] bg-outline")} />
+    <div className="mt-0 flex h-3 items-center justify-center" aria-label="Preview a market">
+      {MARKETS.map((market, index) => <button type="button" key={market.symbol} aria-label={`Preview ${market.label}`} aria-pressed={position === index} onClick={() => setPosition(index)} className="grid h-3 w-6 place-items-center rounded-md">
+        <span className={cn("h-[3px] rounded-full", position === index ? "w-3 freyr-selection-dot" : "w-[3px] bg-outline")} />
       </button>)}
     </div>
   </section>;
