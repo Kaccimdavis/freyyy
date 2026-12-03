@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button, ErrorBanner, Panel, PanelSkeleton } from "@/components/ui/primitives";
+import { OrderFlowToolkitPanel } from "@/components/modules/OrderFlowToolkitPanel";
 
 type ModFlowEvent = {
   timestamp_ms: number;
@@ -58,6 +59,7 @@ export function ModFlowView({ timezone }: { timezone: string }) {
 
   return (
     <div className="space-y-4">
+      <OrderFlowToolkitPanel />
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3 p-1">
           <div>
