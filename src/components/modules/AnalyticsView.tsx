@@ -12,7 +12,7 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const pips: Record<string, number> = { XAUUSD: .1, XAUFUT: .1, BTCUSD: 1, ETHUSD: .1, SOLUSD: .01, XRPUSD: .0001, EURUSD: .0001, GBPUSD: .0001, USDJPY: .01, US500: .25, NAS100: .25, US30: 1, DXY: .01 };
 const instrument = (symbol: string) => /^[A-Z]{6}$/.test(symbol) ? `${symbol.slice(0, 3)}/${symbol.slice(3)}` : symbol;
-const signedPips = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(Math.abs(value))} pips`;
+const signedPips = (value: number) => value === 0 ? "0" : `${value > 0 ? "+" : "−"}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(Math.abs(value))} pips`;
 
 function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
   const gradient = useId();
