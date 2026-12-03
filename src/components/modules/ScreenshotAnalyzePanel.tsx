@@ -143,7 +143,7 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>02 · Top-down by timeframe</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Directional read, highest to lowest</h2></div><h2 className="mt-1 text-[14px] font-bold text-ink">What each timeframe is showing</h2></div>
+          <div><SectionLabel>02 · Top-down by timeframe</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Directional read, highest to lowest</h2></div>
           <div className="space-y-2">
             {analysis.timeframeAnalysis.map((item, index) => {
               const bullish = item.bias.toUpperCase().includes("BULL");
