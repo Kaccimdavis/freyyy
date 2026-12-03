@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import type { BrokerConfig, NotificationPreferences } from "@/db/schema";
+import type { BrokerConfig, ChartPreferences, NotificationPreferences } from "@/db/schema";
 import type { AppearanceMode } from "@/db/schema";
 import type { FeedHealthRecord, Timeframe } from "@/lib/market-data";
 import {
