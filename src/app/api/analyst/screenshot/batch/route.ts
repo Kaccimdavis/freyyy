@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     const deltaFlipConfirmed = last.flowEvents.some(x=>x.time>=recentExecutionStart && x.type==="DELTA_FLIP" && x.side===direction);
     const absorptionConfirmed = last.flowEvents.some(x=>x.time>=recentExecutionStart && x.type==="ABSORPTION" && x.side===direction);
     const evidence = [
-      {label:"Multi-timeframe trend and structure alignment",points:aligned>=4?20:aligned===3?15:0,detail:`${aligned}/4 timeframes aligned`},
+      {label:"Multi-timeframe trend and structure alignment",points:aligned>=4?80:aligned===3?70:0,detail:`${aligned}/4 timeframes aligned`},
       {label:"Higher-timeframe agreement",points:higher.every(x=>x.bias===direction && x.structure!== (direction==="BULLISH"?"BEARISH":"BULLISH"))?15:0,detail:"1D and 4H direction check"},
       {label:"Break of structure / change of character",points:bos.some(x=>x.direction===direction)?15:0,detail:`${bos.filter(x=>x.direction===direction).length} matching BOS/CHOCH events`},
       {label:"Liquidity sweep",points:sweeps.some(x=>x.direction===direction)?15:0,detail:`${sweeps.filter(x=>x.direction===direction).length} matching liquidity sweeps`},
