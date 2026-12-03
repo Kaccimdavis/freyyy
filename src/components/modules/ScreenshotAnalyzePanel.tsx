@@ -119,21 +119,31 @@ export function ScreenshotAnalyzePanel() {
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <SectionLabel>Collective market verdict</SectionLabel>
-              <div className={`mt-1 text-2xl font-extrabold tracking-tight ${verdictClass}`}>{analysis.verdict}</div>
+              <SectionLabel>Higher timeframe alignment status</SectionLabel>
+              <div className={`mt-1 text-2xl font-extrabold tracking-tight ${verdictClass}`}>{analysis.verdict === "BULLISH" ? "BULLISH ALIGNMENT" : analysis.verdict === "BEARISH" ? "BEARISH ALIGNMENT" : "NO ALIGNMENT"}</div>
               <p className="mt-1 max-w-[52ch] text-[11px] leading-relaxed text-ink-secondary">{analysis.thesis}</p>
             </div>
             <div className="rounded-lg border border-outline bg-inset px-3 py-2 text-center">
-              <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Confluence grade</div>
+              <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Confluence</div>
               <div className="text-2xl font-black text-ink">{gradeFor(analysis)}</div>
-              <div className="text-[10px] text-ink-secondary">{analysis.confidence}% confluence score</div>
+              <div className="text-[10px] text-ink-secondary">{analysis.confidence}% score</div>
             </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {["1d", "4h"].map(frame => {
+              const item = analysis.timeframeAnalysis.find(x => x.timeframe.toLowerCase() === frame);
+              const aligned = item?.bias.toUpperCase().includes(analysis.verdict === "BULLISH" ? "BULL" : "BEAR");
+              return <div key={frame} className="rounded-lg border border-outline bg-panel/50 p-3">
+                <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">{frame} alignment</div>
+                <div className={`mt-1 text-[12px] font-bold ${item ? (aligned ? "text-bull" : "text-bear") : "text-ink-secondary"}`}>{item ? item.bias : "Not available"}</div>
+              </div>;
+            })}
           </div>
           {analysis.verdict === "NO TRADE" && analysis.noTradeReason && <div className="rounded-md border border-outline p-3 text-[11px] text-ink-secondary">{analysis.noTradeReason}</div>}
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>01 · Top-down analysis</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">What each timeframe is showing</h2></div>
+          <div><SectionLabel>02 · Top-down by timeframe</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Directional read, highest to lowest</h2></div><h2 className="mt-1 text-[14px] font-bold text-ink">What each timeframe is showing</h2></div>
           <div className="space-y-2">
             {analysis.timeframeAnalysis.map((item, index) => {
               const bullish = item.bias.toUpperCase().includes("BULL");
@@ -150,7 +160,7 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>02 · ModFlow order-flow engine</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Order-flow evidence</h2></div>
+          <div><SectionLabel>03 · Order-flow engine readings</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Order-flow evidence</h2></div>
           <div className="rounded-lg border border-outline bg-panel/50 p-3">
             <div className="flex items-center gap-2"><Activity size={15} className="text-ink-secondary"/><span className="text-[11px] font-semibold text-ink">Strongest measured timeframe</span></div>
             <div className="mt-1 text-lg font-bold text-ink">{strongestFlow?.timeframe.toUpperCase() ?? "—"}</div>
@@ -185,21 +195,30 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>03 · Trade levels</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Entry · Stop loss · Take profit</h2></div>
-          {analysis.verdict === "NO TRADE" ? <p className="rounded-lg bg-panel p-3 text-[11px] text-ink-secondary">No entry is recommended. Wait for the stated conditions to develop.</p> : <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <div className="rounded-lg border border-outline bg-panel p-3"><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">Entry zone</div><div className="mt-1 text-[13px] font-bold text-ink">{price(analysis.entryZone.low)} – {price(analysis.entryZone.high)}</div></div>
-              <div className="rounded-lg border border-outline bg-panel p-3"><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">Stop loss</div><div className="mt-1 text-[13px] font-bold text-bear">{price(analysis.stopLoss)}</div></div>
-              <div className="rounded-lg border border-outline bg-panel p-3"><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">First take profit</div><div className="mt-1 text-[13px] font-bold text-bull">{price(analysis.targets[0]?.price)}</div></div>
-            </div>
-            <p className="text-[11px] text-ink-secondary">{analysis.entryZone.reason}</p>
-            <div className="space-y-2">{analysis.targets.map(target => <div key={target.label} className="flex items-start justify-between gap-3 rounded-md border border-outline p-2.5"><div><div className="text-[11px] font-semibold text-ink">{target.label}</div><div className="mt-0.5 text-[10px] text-ink-secondary">{target.reason}</div></div><div className="text-[12px] font-bold text-bull">{price(target.price)}</div></div>)}</div>
-          </>}
-        </section>
-
-        <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>04 · Execution plan</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">How to approach the setup</h2></div>
-          <p className="text-[11px] leading-relaxed text-ink-secondary">{analysis.executionPlan}</p>
+          <div><SectionLabel>04 · Trade levels</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Conditional BUY and SELL scenarios</h2></div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["BUY", "SELL"] as const).map(side => {
+              const active = analysis.verdict === (side === "BUY" ? "BULLISH" : "BEARISH");
+              return <div key={side} className={`min-w-0 rounded-2xl border p-3 ${side === "BUY" ? "border-bull/40" : "border-bear/40"}`}>
+                <div className={`text-[12px] font-bold tracking-wider ${side === "BUY" ? "text-bull" : "text-bear"}`}>{side}</div>
+                {active && analysis.verdict !== "NO TRADE" ? <div className="mt-3 space-y-3">
+                  <div><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">Entry</div><div className="mt-1 break-words text-[13px] font-bold text-ink">{price(analysis.entryZone.low)} – {price(analysis.entryZone.high)}</div></div>
+                  <div><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">Stop loss</div><div className="mt-1 text-[13px] font-bold text-bear">{price(analysis.stopLoss)}</div></div>
+                  <div><div className="text-[9px] uppercase tracking-wider text-ink-tertiary">Take profit</div><div className="mt-1 text-[13px] font-bold text-bull">{price(analysis.targets[0]?.price)}</div></div>
+                  <p className="text-[10px] leading-relaxed text-ink-secondary">{analysis.entryZone.reason}</p>
+                </div> : <div className="mt-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-ink-secondary">No validated {side.toLowerCase()} setup</div>
+                  <div className="text-[10px] leading-relaxed text-ink-tertiary">Entry —</div>
+                  <div className="text-[10px] leading-relaxed text-ink-tertiary">SL —</div>
+                  <div className="text-[10px] leading-relaxed text-ink-tertiary">TP —</div>
+                  <p className="text-[10px] leading-relaxed text-ink-secondary">Wait for independent {side.toLowerCase()} confirmation before assigning levels.</p>
+                </div>}
+              </div>;
+            })}
+          </div>
+          {analysis.targets.length > 1 && analysis.verdict !== "NO TRADE" && <div className="space-y-2">
+            {analysis.targets.slice(1).map(target => <div key={target.label} className="flex items-start justify-between gap-3 rounded-md border border-outline p-2.5"><span className="text-[11px] font-semibold text-ink">{target.label}</span><span className="text-[12px] font-bold text-bull">{price(target.price)}</span></div>)}
+          </div>}
         </section>
 
         <section className="freyr-panel grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
