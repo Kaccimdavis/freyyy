@@ -75,7 +75,7 @@ export function AiAnalystView({
 
   return (
     <div className="space-y-4">
-      <ScreenshotAnalyzePanel />
+      <ScreenshotAnalyzePanel onSaved={() => void load()} />
       <button
         type="button"
         aria-expanded={archiveOpen}
