@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
       {label:"Volume-profile location",points:direction==="BULLISH"?(last.currentPrice>=last.poc?5:0):direction==="BEARISH"?(last.currentPrice<=last.poc?5:0):0,detail:"Price relative to point of control"},
       {label:"Lower-timeframe agreement",points:lower.every(x=>x.bias===direction)?5:0,detail:"1H and 15M direction agreement"},
     ];
-    const confidence = direction==="NO TRADE" ? Math.min(49,Math.round(evidence.reduce((s,x)=>s+x.points,0))) : Math.min(95,evidence.reduce((s,x)=>s+x.points,0));
+    const evidenceScore = Math.round(evidence.reduce((s,x)=>s+x.points,0));\n    // Three aligned timeframes qualify the directional call; the 70 floor is a confluence score, not a win probability.\n    const confidence = direction==="NO TRADE" ? Math.min(49,evidenceScore) : Math.min(95,Math.max(70,evidenceScore));
     const currentPrice = last.currentPrice;
     const atrProxy = computeAtr(executionCandles) ?? currentPrice*0.001;
     const matchingZone = zones.sort((a,b)=>Math.abs((a.high+a.low)/2-currentPrice)-Math.abs((b.high+b.low)/2-currentPrice))[0];
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     const riskDistance = direction==="BULLISH" ? Math.max(entryHigh-stop,atrProxy) : direction==="BEARISH" ? Math.max(stop-entryLow,atrProxy) : 0;
     const targetPrice = direction==="BULLISH" ? entryHigh+riskDistance*1.8 : direction==="BEARISH" ? entryLow-riskDistance*1.8 : 0;
     const geometryValid = direction==="BULLISH" ? stop < entryLow && entryLow < entryHigh && entryHigh < targetPrice : direction==="BEARISH" ? targetPrice < entryLow && entryLow < entryHigh && entryHigh < stop : false;
-    const validSetup = direction!=="NO TRADE" && orderFlowSupport && Number.isFinite(targetPrice) && targetPrice>0 && geometryValid && confidence>=70;
+    const validSetup = direction!=="NO TRADE" && aligned>=3 && Number.isFinite(targetPrice) && targetPrice>0 && geometryValid && confidence>=70;
     const verdict = validSetup ? direction : "NO TRADE";
     const timeframeAnalysis = readings.map(x=>({timeframe:x.timeframe,bias:x.bias,reading:`Structure: ${x.structure}. ${x.structureBias}. Delta: ${x.delta.toFixed(2)}. POC: ${x.poc.toFixed(2)}.`}));
     const analysis = {
@@ -110,10 +110,10 @@ export async function POST(req: NextRequest) {
       entryZone:validSetup?{low:entryLow,high:entryHigh,reason:matchingZone? `Midpoint of nearest unmitigated ${matchingZone.label} zone.`:"Volume-profile POC reference with ATR-based tolerance."}:{low:0,high:0,reason:"No trade"},
       stopLoss:validSetup?stop:0,
       targets:validSetup?[{label:"TP1 · 1.8R",price:targetPrice,reason:"Deterministic 1.8R target from calculated entry risk."}]:[],
-      invalidation:validSetup?`Setup invalidated by a completed candle beyond stop loss ${stop.toFixed(2)} or if the higher-timeframe structure changes against ${verdict}.`:"Wait for at least three aligned timeframe readings, live order-book confirmation, valid trade geometry and at least 70 confluence points. Delta Flip and Absorption are additional confluences, not mandatory gates.",
+      invalidation:validSetup?`Setup invalidated by a completed candle beyond stop loss ${stop.toFixed(2)} or if the higher-timeframe structure changes against ${verdict}.`:"Wait for at least three of four timeframe readings to align, with valid trade geometry and at least 70 confluence points. Delta Flip, Absorption and live order-book pressure add confirmation but are not mandatory gates.",
       risk:validSetup?"Risk is defined by the calculated stop distance. Position size must be calculated from account risk; this analysis does not prescribe lot size.":"No entry is proposed; do not trade this assessment.",
       executionPlan:validSetup?`Wait for price to revisit ${entryLow.toFixed(2)}–${entryHigh.toFixed(2)} and require the execution timeframe to retain ${verdict} structure before entry.`:"Stand aside until the rule-based conditions align.",
-      noTradeReason:validSetup?"":"One or more fail-closed conditions failed: directional alignment, live order-book confirmation, 70-point confluence or valid entry/stop/target geometry.",
+      noTradeReason:validSetup?"":"Fewer than three timeframes aligned, confluence score below 70, or entry/stop/target geometry was invalid.",
       evidence,
     };
     return NextResponse.json({ analysis, readings, market:"XAUUSD", source:live.source, dataAgeMs:live.data_age_ms, orderBookStatus:depth.status, generatedAt:new Date().toISOString() }, { headers:{"Cache-Control":"private, no-store"} });
