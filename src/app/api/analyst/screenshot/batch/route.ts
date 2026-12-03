@@ -254,7 +254,7 @@ export async function POST(req: NextRequest) {
       invalidationConditions: [analysis.invalidation, analysis.noTradeReason].filter(Boolean),
       scenarios: validSetup ? [{
         title: `${verdict} setup`,
-        bias: verdict,
+        bias: verdict === "NO TRADE" ? "NEUTRAL" : verdict,
         probability: analysis.confidence,
         trigger: analysis.executionPlan,
         target: targetPrice.toFixed(2),
