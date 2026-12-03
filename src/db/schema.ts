@@ -210,16 +210,6 @@ export const aiAnalyses = pgTable("ai_analyses", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const chartAnalysisArchives = pgTable("chart_analysis_archives", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  symbol: text("symbol").notNull(),
-  timeframes: jsonb("timeframes").$type<string[]>().notNull(),
-  charts: jsonb("charts").$type<{ timeframe: string; name: string; imageDataUrl: string }[]>().notNull(),
-  result: jsonb("result").$type<Record<string, unknown>>().notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (row) => [index("chart_analysis_archives_user_created_idx").on(row.userId, row.createdAt)]);
-
 export interface ChartAnalysisSnapshot {
   timeframe: import("@/lib/market-data").Timeframe;
   source: string;
