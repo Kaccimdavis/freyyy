@@ -217,22 +217,6 @@ export function ScreenshotAnalyzePanel() {
 
         <Button size="md" variant="secondary" className="w-full" onClick={reset}><RotateCcw size={14}/> Analyze new charts</Button>
         <p className="text-center text-[9px] text-ink-tertiary">Deterministic market-data assessment · Not a published Freyr trading signal.</p>
-      </>}
-        </section>
-
-        <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>04 · Execution plan</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">How to approach the setup</h2></div>
-          <p className="text-[11px] leading-relaxed text-ink-secondary">{analysis.executionPlan}</p>
-        </section>
-
-        <section className="freyr-panel grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
-          <div><SectionLabel>05 · Invalidation</SectionLabel><p className="mt-1 text-[11px] leading-relaxed text-ink">{analysis.invalidation}</p></div>
-          <div><SectionLabel>06 · Risk</SectionLabel><p className="mt-1 text-[11px] leading-relaxed text-ink">{analysis.risk}</p></div>
-        </section>
-
-        <Button size="md" variant="secondary" className="w-full" onClick={reset}><RotateCcw size={14}/> Analyze new charts</Button>
-        <p className="text-center text-[9px] text-ink-tertiary">Deterministic market-data assessment · Not a published Freyr trading signal.</p>
-      </>}
-    </section>
+      </>}    </section>
   );
 }
