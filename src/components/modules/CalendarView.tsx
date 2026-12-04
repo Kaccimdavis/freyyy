@@ -29,7 +29,7 @@ function groupByDay<T>(items: T[], time: (item: T) => string | number, timezone:
   return [...days];
 }
 
-function ReleaseCard({ title, timestamp, timezone, badge, detailLine, children, past = false }: { title: string; timestamp: string | number; timezone: string; badge: React.ReactNode; detailLine?: React.ReactNode; children?: React.ReactNode; past?: boolean }) {
+function ReleaseCard({ title, timestamp, timezone, badge, detailLine, children, past = false, shareAction }: { title: string; timestamp: string | number; timezone: string; badge: React.ReactNode; detailLine?: React.ReactNode; children?: React.ReactNode; past?: boolean; shareAction?: React.ReactNode }) {
   const content = (
     <div className={`news-card-grid${past ? " news-past" : ""}`} data-past={past ? "true" : undefined}>
       <time className="news-time" dateTime={new Date(timestamp).toISOString()}>{formatClock(timestamp, timezone)}</time>
@@ -37,7 +37,7 @@ function ReleaseCard({ title, timestamp, timezone, badge, detailLine, children, 
         <div className="news-card-title">{title}</div>
         {detailLine && <div className="news-card-meta">{detailLine}</div>}
       </div>
-      <div className="news-card-badge">{badge}{children && <ChevronDown aria-hidden="true" className="news-disclosure" size={15} />}</div>
+      <div className="news-card-badge"><span className="flex items-center gap-2">{badge}{shareAction}</span>{children && <ChevronDown aria-hidden="true" className="news-disclosure" size={15} />}</div>
     </div>
   );
   const tone = past ? "news-card news-card-past" : "news-card";
@@ -62,7 +62,7 @@ function modelLabel(title: string) {
   return "USD DATA LEAN MODEL";
 }
 
-function PredictionModelCard({ item, timezone }: { item: Prediction; timezone: string }) {
+function PredictionModelCard({ item, timezone, onShare }: { item: Prediction; timezone: string; onShare: () => void }) {
   const usdHot = item.direction === "SELL";
   return <details className="freyr-panel group overflow-hidden rounded-[24px]">
     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 marker:hidden sm:p-5 [&::-webkit-details-marker]:hidden">
@@ -73,6 +73,7 @@ function PredictionModelCard({ item, timezone }: { item: Prediction; timezone: s
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <span className={cn("rounded-full border px-2.5 py-1.5 text-[11px] font-semibold", item.direction === "SELL" ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{item.direction === "SELL" ? "↘ Gold SELL" : "↗ Gold BUY"}</span>
+        <button type="button" title="Share prediction" aria-label="Share prediction" className="freyr-icon-button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); onShare(); }}><Share2 size={15} aria-hidden="true" /></button>
         <ChevronDown aria-hidden="true" size={16} className="text-ink-secondary transition-transform group-open:rotate-180" />
       </div>
     </summary>
@@ -149,14 +150,25 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
   const schedule = groupByDay(scheduleEvents, (item) => item.timestamp, timezone);
   const uninitialized = loading && !data[tab];
 
-  async function share() {
-    const url = new URL("/#calendar", window.location.origin).href;
+  async function sharePrediction(item: Prediction | HistoryItem, outcome?: string) {
+    const direction = item.direction === "NO_CALL" ? "NO CALL" : `Gold ${item.direction}`;
+    const lines = [
+      "Freyr · Gold News Prediction",
+      item.title,
+      `${direction} · ${formatDateTime(item.releaseAt, timezone, { short: true })}`,
+      `Forecast: ${item.forecast || "—"} · Previous: ${item.previous || "—"}`,
+      outcome ? `Result: ${outcome}` : "",
+      "Prediction rationale:",
+      item.rationale,
+      "Shared from Freyr."
+    ].filter(Boolean);
+    const text = lines.join("\\n");
     setNotice("");
     try {
-      if (navigator.share) await navigator.share({ title: "Freyr · News", url });
-      else { await navigator.clipboard.writeText(url); setNotice("News link copied."); }
+      if (navigator.share) await navigator.share({ title: `Freyr · ${item.title}`, text, url: new URL("/#calendar", window.location.origin).href });
+      else { await navigator.clipboard.writeText(text); setNotice("Prediction copied."); }
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) setNotice("Link sharing wasn’t available on this device.");
+      if (!(err instanceof DOMException && err.name === "AbortError")) setNotice("Sharing wasn’t available on this device.");
     }
   }
 
@@ -167,7 +179,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
       <div className="freyr-section-caption">
         <SectionLabel>{tab === "predictions" ? "XAU/USD · Gold calls" : tab === "calendar" ? "Gold · USD medium & high-impact releases" : "XAU/USD · Prediction history"}</SectionLabel>
         <div className="flex shrink-0 items-center gap-0.5">
-          {tab === "predictions" && <button type="button" className="freyr-icon-button" title="Share News" aria-label="Share News" onClick={() => void share()}><Share2 size={17} aria-hidden="true" /></button>}
+          
           {tab === "calendar" && calendar && <DataStatusBadge status={calendar.status} />}
           <button type="button" className="freyr-icon-button" onClick={refresh} title="Refresh news" aria-label="Refresh news" disabled={loading}><RefreshCw size={18} aria-hidden="true" /></button>
         </div>
@@ -185,7 +197,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
           {predictions.length === 0 ? <EmptyState title="No upcoming predictions" description="New gold calls appear here when upcoming USD releases meet the prediction rules." /> : predictions.map(([day, list]) => (
             <section key={day} className="space-y-2.5">
               <SectionLabel>{day}</SectionLabel>
-              {list.map((item) => <PredictionModelCard key={item.eventKey} item={item} timezone={timezone} />)}
+              {list.map((item) => <PredictionModelCard key={item.eventKey} item={item} timezone={timezone} onShare={() => void sharePrediction(item)} />)}
             </section>
           ))}
         </section>
@@ -220,6 +232,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
                 const outcome = OUTCOMES[item.outcome];
                 return <ReleaseCard key={item.eventKey} title={item.title} timestamp={item.releaseAt} timezone={timezone}
                   badge={<Chip tone={outcome.tone}>{outcome.label}</Chip>}
+                  shareAction={item.outcome === "MATCHED" ? <button type="button" title="Share winning prediction" aria-label="Share winning prediction" className="freyr-icon-button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void sharePrediction(item, "HIT"); }}><Share2 size={15} aria-hidden="true" /></button> : undefined}>
                   detailLine={<>{item.direction === "NO_CALL" ? "No directional call" : `Gold ${item.direction.toLowerCase()}`}{item.movePct !== null && <><span aria-hidden="true"> · </span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
                   <Figures forecast={item.forecast} previous={item.previous} />
                   <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p>
