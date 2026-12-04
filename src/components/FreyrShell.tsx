@@ -326,7 +326,7 @@ export function FreyrShell({
   );
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="freyr-app-shell relative isolate min-h-screen overflow-x-clip text-ink">
       {/* Desktop sidebar */}
       <aside
         className={cn(
