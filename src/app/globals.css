@@ -80,6 +80,7 @@ body { font-size: 13px; }
   z-index: -1;
   pointer-events: none;
   background-image:
+    radial-gradient(ellipse at 72% 24%, rgb(183 255 69 / .10), transparent 42%),
     linear-gradient(90deg, rgb(5 5 6 / .90) 0%, rgb(5 5 6 / .76) 48%, rgb(5 5 6 / .66) 100%),
     url("/freyr-stoic.webp");
   background-size: cover;
@@ -90,11 +91,33 @@ body { font-size: 13px; }
 }
 :root[data-theme="light"] .freyr-app-shell::before {
   background-image:
+    radial-gradient(ellipse at 72% 24%, rgb(183 255 69 / .08), transparent 42%),
     linear-gradient(90deg, rgb(239 239 241 / .94) 0%, rgb(239 239 241 / .88) 48%, rgb(239 239 241 / .82) 100%),
     url("/freyr-stoic.webp");
   opacity: .42;
 }
 :root[data-theme="light"] .freyr-app-shell { background: transparent; }
+/* Use the login portrait artwork on phones; retain the approved landscape art on larger screens. */
+@media (max-width: 639px) {
+  .freyr-app-shell::before {
+    background-image:
+      radial-gradient(ellipse at 50% 18%, rgb(183 255 69 / .13), transparent 48%),
+      linear-gradient(180deg, rgb(5 5 6 / .58) 0%, rgb(5 5 6 / .78) 48%, rgb(5 5 6 / .91) 100%),
+      url("/freyr-welcome-statue.png");
+    background-position: center top;
+    background-size: cover;
+    filter: blur(1.5px);
+    transform: scale(1.01);
+  }
+  :root[data-theme="light"] .freyr-app-shell::before {
+    background-image:
+      radial-gradient(ellipse at 50% 18%, rgb(183 255 69 / .10), transparent 48%),
+      linear-gradient(180deg, rgb(239 239 241 / .70) 0%, rgb(239 239 241 / .84) 48%, rgb(239 239 241 / .94) 100%),
+      url("/freyr-welcome-statue.png");
+    opacity: .58;
+  }
+}
+
 :root[data-theme="light"] { --freyr-surface: rgb(255 255 255 / .91); --freyr-elevated: rgb(247 247 248 / .88); --freyr-inset: rgb(241 241 243 / .84); --freyr-chrome: rgb(255 255 255 / .84); }
 :root[data-theme="light"] body { font-size: 14px; }
 .scrollbar-thin, html { scrollbar-color: color-mix(in srgb, var(--freyr-ink) 22%, transparent) transparent; scrollbar-width: thin; }
