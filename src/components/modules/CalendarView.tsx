@@ -232,7 +232,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
                 const outcome = OUTCOMES[item.outcome];
                 return <ReleaseCard key={item.eventKey} title={item.title} timestamp={item.releaseAt} timezone={timezone}
                   badge={<Chip tone={outcome.tone}>{outcome.label}</Chip>}
-                  shareAction={item.outcome === "MATCHED" ? <button type="button" title="Share winning prediction" aria-label="Share winning prediction" className="freyr-icon-button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void sharePrediction(item, "HIT"); }}><Share2 size={15} aria-hidden="true" /></button> : undefined}>
+                  shareAction={item.outcome === "MATCHED" ? <button type="button" title="Share winning prediction" aria-label="Share winning prediction" className="freyr-icon-button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void sharePrediction(item, "HIT"); }}><Share2 size={15} aria-hidden="true" /></button> : undefined}
                   detailLine={<>{item.direction === "NO_CALL" ? "No directional call" : `Gold ${item.direction.toLowerCase()}`}{item.movePct !== null && <><span aria-hidden="true"> · </span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
                   <Figures forecast={item.forecast} previous={item.previous} />
                   <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p>
