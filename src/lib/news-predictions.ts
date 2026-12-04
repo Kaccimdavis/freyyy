@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { newsPredictions } from "@/db/schema";
 import { fetchCandles, fetchEconomicCalendar } from "./market-data";
@@ -38,6 +38,10 @@ export async function getUpcomingPredictions() {
 
 export async function settleNewsPredictions(now = Date.now()) {
   const matureAt = new Date(now - REACTION_WINDOW_MS);
+  // Re-grade legacy FLAT rows from their stored signed move. A published BUY/SELL is never a NO CALL.
+  await db.update(newsPredictions).set({
+    outcome: sql<"MATCHED" | "OPPOSITE">`CASE WHEN (${newsPredictions.direction} = 'BUY' AND ${newsPredictions.movePct} > 0) OR (${newsPredictions.direction} = 'SELL' AND ${newsPredictions.movePct} < 0) THEN 'MATCHED' ELSE 'OPPOSITE' END`,
+  }).where(and(eq(newsPredictions.outcome, "FLAT"), inArray(newsPredictions.direction, ["BUY", "SELL"])));
   // An old prediction without retrievable intraday candles is never counted as correct or opposite.
   await db.update(newsPredictions).set({ outcome: "UNAVAILABLE", assessedAt: new Date(now) })
     .where(and(eq(newsPredictions.outcome, "PENDING"), lt(newsPredictions.releaseAt, new Date(now - LOOKBACK_MS))));

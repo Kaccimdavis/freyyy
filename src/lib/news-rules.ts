@@ -2,7 +2,6 @@ import type { Candle, EconomicEvent } from "@/lib/market-data";
 
 export const REACTION_WINDOW_MS = 2 * 60 * 60_000;
 export const REACTION_BAR_MS = 5 * 60_000;
-export const FLAT_THRESHOLD_PCT = 0.06;
 
 function comparable(raw: string) {
   const match = raw.trim().replace(/[−–]/g, "-").replaceAll(",", "").match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([%KMBT])?$/i);
@@ -76,6 +75,8 @@ export function scoreNewsReaction(candles: ReadonlyMap<number, Candle>, releaseA
   const after = closeAtOrBefore(end);
   if (before === undefined || after === undefined || !Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after <= 0) return null;
   const movePct = ((after - before) / before) * 100;
-  const outcome = Math.abs(movePct) <= FLAT_THRESHOLD_PCT ? "NO_CALL" : ((direction === "BUY") === (movePct > 0) ? "MATCHED" : "OPPOSITE");
+  // A published BUY/SELL is graded against the observed direction. NO_CALL is reserved for records with no directional prediction.
+  const matched = direction === "BUY" ? movePct > 0 : movePct < 0;
+  const outcome = matched ? "MATCHED" : "OPPOSITE";
   return { outcome, movePct } as const;
 }
