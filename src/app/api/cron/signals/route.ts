@@ -202,6 +202,8 @@ export async function GET(req: NextRequest) {
 
     // ModFlow is the only scanner and decision engine. An unavailable, stale, malformed,
     // or unauthenticated response stops publication; Freyr never falls back to local analysis.
+    // Preliminary alert_only decisions are intentionally silent; only confirmed entry events
+    // create signal rows and new-signal notifications.
     let snapshot;
     try {
       snapshot = await fetchModFlowSignals();
@@ -225,13 +227,6 @@ export async function GET(req: NextRequest) {
       .filter((event) => event.action === "enter")
       .filter(isFreshEvent)
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
-    // Preliminary ModFlow decisions (especially ALERT_ONLY sweeps) are notifications,
-    // not tradable signals. Keep them out of the trade table but deliver them to the inbox.
-    const freshDecisionAlerts = allEvents
-      .filter((event) => event.action === "alert_only")
-      .filter(isFreshEvent)
-      .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
-
     const owners = await db.select().from(users);
     let scanned = 1;
     let published = 0;
@@ -245,47 +240,6 @@ export async function GET(req: NextRequest) {
         pushDelivered += queuedDelivery.sent;
         pushFailed += queuedDelivery.failed;
         await syncModFlowLifecycle(user.id, lifecycleSnapshot);
-
-        for (const event of freshDecisionAlerts) {
-          const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
-          if (!direction || !Number.isFinite(event.composite_score)) {
-            countReason(rejected, "MALFORMED_MODFLOW_DECISION_ALERT");
-            continue;
-          }
-          const title = `ModFlow ${direction} setup alert`;
-          const detectedAt = new Date(event.timestamp_ms).toISOString();
-          const message = [
-            event.notes || "ModFlow detected a preliminary gold setup.",
-            `Strength: ${event.composite_score.toFixed(0)}%.`,
-            `Detected: ${detectedAt}.`,
-          ].join(" ");
-          const created = await db.transaction(async (tx) => {
-            const [owner] = await tx.select({ prefs: users.notificationPrefs })
-              .from(users).where(eq(users.id, user.id)).for("update");
-            if (!owner?.prefs.newSignals) return false;
-            const [existing] = await tx.select({ id: alerts.id }).from(alerts).where(and(
-              eq(alerts.userId, user.id),
-              eq(alerts.category, "SIGNAL"),
-              eq(alerts.title, title),
-              eq(alerts.message, message),
-            )).limit(1);
-            if (existing) return false;
-            await tx.insert(alerts).values({
-              userId: user.id,
-              category: "SIGNAL",
-              severity: "WARNING",
-              symbol: "XAUUSD",
-              title,
-              message,
-            });
-            return true;
-          });
-          if (created) {
-            const immediateDelivery = await deliverPendingSignalPushes(user.id);
-            pushDelivered += immediateDelivery.sent;
-            pushFailed += immediateDelivery.failed;
-          }
-        }
 
         for (const event of freshEvents) {
           const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
