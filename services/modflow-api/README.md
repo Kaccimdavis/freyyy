@@ -1,11 +1,12 @@
 # ModFlow API service
 
-This is the stateless HTTP boundary for ModFlow in the unified Vercel deployment.
+This is the stateless, authenticated HTTP boundary for ModFlow. It is designed to run as a private Vercel Service alongside Freyr.
 
-- `GET /health`: reports healthy only when the primary worker heartbeat is fresh (maximum age 180 seconds).
+- `GET /health`: healthy only when the primary engine heartbeat is fresh (maximum age 180 seconds).
 - `GET /v1/signals`: Freyr-compatible, HMAC-authenticated signal snapshot.
+- `GET /v1/analysis/market-data`: HMAC-authenticated XAUUSD candle and order-book snapshot.
 - HMAC nonce claims are persisted in PostgreSQL, not process memory.
-- Signal snapshots fail closed if the database, worker, or market-data heartbeat is unavailable or stale.
+- All reads fail closed if the database, worker, or market-data snapshot is missing or stale.
 
 Required environment:
 - `DATABASE_URL`: Firebase SQL Connect / Cloud SQL PostgreSQL connection string.
@@ -13,4 +14,4 @@ Required environment:
 
 Apply `database/migrations/0002_modflow_runtime.sql` before enabling this service.
 
-**Not production-ready yet:** the ModFlow worker has not been ported to write heartbeat, event outbox, and trade-state rows. Until that worker is implemented and tested, this API intentionally returns HTTP 503 rather than inventing or publishing signals.
+**Not production-ready:** the ModFlow worker adapter has not yet been ported to write fresh heartbeat, signal outbox, trade state, and market-data snapshots. The API intentionally returns HTTP 503 until real engine state exists. It never fabricates signals.
