@@ -54,8 +54,14 @@ function requiredEnv(name: string): string {
   return value;
 }
 
+function modflowBaseUrl(): string {
+  const value = (process.env.MODFLOW_INTERNAL_URL ?? process.env.MODFLOW_BASE_URL)?.trim();
+  if (!value) throw new Error("MODFLOW_INTERNAL_URL or MODFLOW_BASE_URL is not configured");
+  return value.replace(/\/+$/, "");
+}
+
 export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
-  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const baseUrl = modflowBaseUrl();
   const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
@@ -154,7 +160,7 @@ export interface ModFlowAnalysisMarketData {
 }
 
 export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisMarketData> {
-  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const baseUrl = modflowBaseUrl();
   const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("FREYR_MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
