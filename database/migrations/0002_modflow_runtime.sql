@@ -31,3 +31,10 @@ CREATE TABLE IF NOT EXISTS modflow_engine_state (
   active_trade jsonb,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS modflow_market_data_snapshots (
+  snapshot_id text PRIMARY KEY,
+  payload jsonb NOT NULL,
+  observed_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
