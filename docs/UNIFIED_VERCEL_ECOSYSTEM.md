@@ -6,7 +6,7 @@ Status: integration design, not production configuration.
 
 One Vercel project and one deployment URL, with three independently built runtime components:
 
-1. `apps/freyr` — existing Next.js Freyr product and user-facing APIs.
+1. `.` — existing Next.js Freyr product and user-facing APIs remain at the repository root initially. Do not move the app into `apps/freyr` as part of the first migration.
 2. `services/modflow-api` — Python FastAPI service for authenticated health, signal snapshots, event ingestion and lifecycle reads.
 3. `daemons/modflow-engine` — Python container worker that runs the ModFlow market-data and analysis loop.
 
@@ -40,41 +40,57 @@ Do not persist every raw tick to a document database by default. Define retentio
 - The daemon owns the long-lived WebSocket feeds and ModFlow processing loop.
 - The daemon must reconnect safely, checkpoint state transactionally, handle SIGTERM, and resume from durable state after restart.
 - The API exposes authenticated read-only signal state to Freyr. It must never accept Freyr-generated trade candidates or let Freyr change entry/SL/TP.
-- The daemon calls the API through a private Vercel service binding for event delivery; database outbox polling remains the recovery path.
+- Freyr calls the ModFlow API through a private Vercel service binding. The daemon writes events to the PostgreSQL outbox; the API reads committed state from PostgreSQL. Outbox polling remains the recovery path.
 - Keep one engine instance initially. Use a database-backed lease/leader lock to prevent duplicate signal engines during rollouts.
 
 ## Vercel project layout
 
-The existing Vercel project is `freyyy`, currently linked to `Kaccimdavis/freyyy` and owned by the Freyr Hobby team. This project must be changed to the Services framework only after the monorepo layout, service entrypoints, and local build are ready.
+The existing Vercel project is `freyyy`, linked to `Kaccimdavis/freyyy` and owned by the `Freyr` team. Its current project framework is `nextjs`. Keep this unchanged until the service layout builds locally. Vercel's current `services` configuration supports multiple independently built services in one project. Services is documented as beta on all plans. Daemons are a separate public-beta capability with their own limits. Verify the team's actual Daemon entitlement and quotas before enabling them.
 
-Illustrative configuration shape (not yet applied):
+The first monorepo layout keeps Freyr at the repository root to avoid a risky bulk move of the working UI:
+
+- `.` — existing Freyr Next.js app.
+- `services/modflow-api/` — stateless Python FastAPI service.
+- `daemons/modflow-engine/` — containerized ModFlow worker.
+- `database/migrations/` — SQL migrations for the shared PostgreSQL store.
+
+Configuration is intentionally not applied yet. The following is the target shape based on the current Vercel Services and Daemons configuration model; validate it with `vercel dev` and a preview build before changing the Vercel project framework:
 
 ```json
 {
   "services": {
-    "freyr": { "root": "apps/freyr" },
+    "freyr": {
+      "root": ".",
+      "framework": "nextjs",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "modflow-api",
+          "format": "url",
+          "env": "MODFLOW_INTERNAL_URL"
+        }
+      ]
+    },
     "modflow-api": {
       "root": "services/modflow-api",
-      "entrypoint": "main:app",
-      "framework": "fastapi"
+      "framework": "fastapi",
+      "entrypoint": "main:app"
     }
   },
   "daemons": {
     "modflow-engine": {
       "root": "daemons/modflow-engine",
       "entrypoint": "Dockerfile",
-      "command": ["python", "-m", "modflow_worker"],
-      "instances": { "iad1": 1 }
+      "command": ["python", "-m", "modflow_worker"]
     }
   },
   "rewrites": [
-    { "source": "/modflow/(.*)", "destination": { "service": "modflow-api" } },
     { "source": "/(.*)", "destination": { "service": "freyr" } }
   ]
 }
 ```
 
-The exact configuration schema and team eligibility must be verified against the current Vercel account before applying. The illustrative file is not a deployment-ready config.
+The ModFlow API is private by default. Freyr calls it through the service binding. Do not expose the API publicly unless a concrete external integration requires it. The daemon does not serve HTTP traffic; it consumes work and persists state through PostgreSQL. Do not assume daemon filesystem persistence, inbound HTTP, or autoscaling.
 
 ## Migration sequence
 
