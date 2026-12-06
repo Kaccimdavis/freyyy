@@ -3,10 +3,11 @@ name: ModFlow API contract
 on:
   push:
     branches:
-      - integration/unified-vercel-ecosystem
+      - integration/unified-vercel-ecosystem-ui
   pull_request:
     branches:
       - main
+      - design/stoic-green-app-backdrop
 
 jobs:
   api-contract:
