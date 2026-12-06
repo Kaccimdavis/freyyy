@@ -105,6 +105,7 @@ def verify_request(timestamp: str, nonce: str, signature: str, path: str = "/v1/
             ).fetchone()
             if row is None:
                 raise HTTPException(status_code=401, detail="Request nonce already used")
+            conn.commit()
     except HTTPException:
         raise
     except Exception as exc:
