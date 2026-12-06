@@ -48,7 +48,7 @@ class ModFlowApiContractTests(unittest.TestCase):
             response = main.signed_response(payload, timestamp, nonce, path)
         body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
         digest = hashlib.sha256(body).hexdigest()
-        canonical = f"{timestamp}\\n{nonce}\\nGET\\n{path}\\n{digest}\\n"
+        canonical = f"{timestamp}\n{nonce}\nGET\n{path}\n{digest}\n"
         expected = hmac.new(secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
         self.assertEqual(response.headers["x-modflow-signature"], expected)
 
