@@ -13,10 +13,8 @@ import main
 
 class ModFlowApiContractTests(unittest.TestCase):
     def test_health_fails_closed_without_database(self):
-        with patch.dict(os.environ, {"DATABASE_URL": ""}, clear=False):
-            with patch.object(main, "DATABASE_URL", ""):
-                with patch.object(main, "_pool", None):
-                    response = TestClient(main.app).get("/health")
+        with patch("main.db_connection", side_effect=RuntimeError("database unavailable")):
+            response = TestClient(main.app).get("/health")
         self.assertEqual(response.status_code, 503)
         self.assertFalse(response.json()["ok"])
 
