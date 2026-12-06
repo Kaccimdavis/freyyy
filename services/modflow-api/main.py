@@ -48,7 +48,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="ModFlow Signal API", version="1.0.0", lifespan=lifespan)
 
 
-def verify_request(timestamp: str, nonce: str, signature: str) -> None:
+def verify_request(timestamp: str, nonce: str, signature: str, path: str = "/v1/signals") -> None:
     if not SHARED_SECRET or len(SHARED_SECRET) < 32:
         raise HTTPException(status_code=503, detail="ModFlow API authentication is not configured")
     try:
@@ -90,7 +90,7 @@ def verify_request(timestamp: str, nonce: str, signature: str) -> None:
         raise HTTPException(status_code=503, detail="Replay-protection store unavailable") from exc
 
 
-def signed_response(payload: dict[str, Any], timestamp: str, nonce: str) -> JSONResponse:
+def signed_response(payload: dict[str, Any], timestamp: str, nonce: str, path: str = "/v1/signals") -> JSONResponse:
     import json
 
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
@@ -188,8 +188,51 @@ def signals(
             "active_trade": trade["active_trade"] if trade else None,
             "generated_at": int(time.time() * 1000),
         }
-        return signed_response(payload, x_freyr_timestamp, x_freyr_nonce)
+        return signed_response(payload, x_freyr_timestamp, x_freyr_nonce, "/v1/signals")
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="ModFlow signal store unavailable") from exc
+
+
+
+@app.get("/v1/analysis/market-data")
+def analysis_market_data(
+    x_freyr_timestamp: str = Header(default=""),
+    x_freyr_nonce: str = Header(default=""),
+    x_freyr_signature: str = Header(default=""),
+) -> JSONResponse:
+    path = "/v1/analysis/market-data"
+    verify_request(x_freyr_timestamp, x_freyr_nonce, x_freyr_signature, path)
+    try:
+        with pool().connection() as conn:
+            row = conn.execute(
+                """
+                SELECT payload, observed_at,
+                       (extract(epoch FROM (now() - observed_at)) * 1000)::bigint AS data_age_ms
+                FROM modflow_market_data_snapshots
+                WHERE snapshot_id = 'primary'
+                """
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=503, detail="ModFlow market-data snapshot is missing")
+        age = int(row["data_age_ms"])
+        if age < 0 or age > MAX_DATA_AGE_MS:
+            raise HTTPException(status_code=503, detail="ModFlow market-data snapshot is stale")
+        payload = dict(row["payload"])
+        payload["observed_at"] = int(row["observed_at"].timestamp() * 1000)
+        payload["data_age_ms"] = age
+        if (
+            payload.get("ok") is not True
+            or payload.get("engine") != "modflow"
+            or payload.get("symbol") != "XAUUSD"
+            or payload.get("provider_symbol") != "XAUUSDT"
+            or not isinstance(payload.get("candles"), list)
+            or len(payload["candles"]) < 15
+        ):
+            raise HTTPException(status_code=503, detail="ModFlow market-data snapshot failed validation")
+        return signed_response(payload, x_freyr_timestamp, x_freyr_nonce, path)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="ModFlow market-data store unavailable") from exc
