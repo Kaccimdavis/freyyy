@@ -366,3 +366,13 @@ input[type="range"].freyr-range, input[type="checkbox"] { accent-color: var(--fr
   }
 }
 
+
+/* Smooth two-second live-market carousel transitions. */
+@keyframes market-watch-slide-in {
+  from { opacity: .35; transform: translateY(5px); filter: blur(1px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.market-watch-slide { animation: market-watch-slide-in .42s cubic-bezier(.2, .7, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .market-watch-slide { animation: none !important; }
+}
