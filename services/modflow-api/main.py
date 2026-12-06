@@ -60,7 +60,7 @@ def verify_request(timestamp: str, nonce: str, signature: str, path: str = "/v1/
     if not nonce or len(nonce) > 128 or not signature:
         raise HTTPException(status_code=401, detail="Missing authentication headers")
 
-    canonical = f"{timestamp}\n{nonce}\nGET\n/v1/signals\n"
+    canonical = f"{timestamp}\n{nonce}\nGET\n{path}\n"
     expected = hmac.new(SHARED_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, signature.lower()):
         raise HTTPException(status_code=401, detail="Invalid request signature")
@@ -95,7 +95,7 @@ def signed_response(payload: dict[str, Any], timestamp: str, nonce: str, path: s
 
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
     content_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
-    canonical = f"{timestamp}\n{nonce}\nGET\n/v1/signals\n{content_hash}\n"
+    canonical = f"{timestamp}\n{nonce}\nGET\n{path}\n{content_hash}\n"
     signature = hmac.new(SHARED_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     return JSONResponse(
         content=payload,
