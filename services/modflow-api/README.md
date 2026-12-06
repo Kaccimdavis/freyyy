@@ -9,8 +9,12 @@ This is the stateless, authenticated HTTP boundary for ModFlow. It is designed t
 - All reads fail closed if the database, worker, or market-data snapshot is missing or stale.
 
 Required environment:
-- `DATABASE_URL`: Firebase SQL Connect / Cloud SQL PostgreSQL connection string.
+- `INSTANCE_CONNECTION_NAME`: Cloud SQL instance name in `project:region:instance` format.
+- `DB_USER`, `DB_PASS`, `DB_NAME`: PostgreSQL credentials and database name.
+- `GCP_SERVICE_ACCOUNT_JSON`: service-account JSON with Cloud SQL Client permission; keep it in encrypted Vercel environment variables.
 - `FREYR_MODFLOW_SHARED_SECRET`: shared HMAC secret, at least 32 characters.
+
+Enable the Cloud SQL Admin API and grant the service account the Cloud SQL Client role. The connector uses the public IP path; do not enable this service until the Cloud SQL instance and network access are provisioned.
 
 Apply `database/migrations/0002_modflow_runtime.sql` before enabling this service.
 
