@@ -26,6 +26,8 @@ export interface MarketPulse {
 export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; revision: number; onOpen: (symbol: string) => void }) {
   const [position, setPosition] = useState(0);
   const [readings, setReadings] = useState<Record<string, MarketPulse | undefined>>({});
+  const [paused, setPaused] = useState(false);
+  const lastFetchedAt = useRef<Record<string, number>>({});
   const startX = useRef<number | null>(null);
   const ignoreClick = useRef(false);
   const { symbol, label } = MARKETS[position];
@@ -36,14 +38,22 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
     let fetching = false;
     async function load() {
       if (fetching || document.hidden) return;
+      const lastFetched = lastFetchedAt.current[symbol] ?? 0;
+      if (Date.now() - lastFetched < 30_000 && !(symbol === "XAUUSD" && revision > 0)) return;
       fetching = true;
       try {
         const response = await fetch(`/api/market-pulse?symbol=${symbol}`, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Market preview unavailable");
         const reading: MarketPulse = await response.json();
-        if (!controller.signal.aborted) setReadings((prior) => ({ ...prior, [symbol]: reading }));
+        if (!controller.signal.aborted) {
+          lastFetchedAt.current[symbol] = Date.now();
+          setReadings((prior) => ({ ...prior, [symbol]: reading }));
+        }
       } catch {
-        if (!controller.signal.aborted) setReadings((prior) => ({ ...prior, [symbol]: { symbol, price: null, status: "UNAVAILABLE", points: [], low: null, high: null, decimals: 2, changePct: null } }));
+        if (!controller.signal.aborted) {
+          lastFetchedAt.current[symbol] = Date.now();
+          setReadings((prior) => ({ ...prior, [symbol]: { symbol, price: null, status: "UNAVAILABLE", points: [], low: null, high: null, decimals: 2, changePct: null } }));
+        }
       } finally { fetching = false; }
     }
     void load();
@@ -51,6 +61,15 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
     document.addEventListener("visibilitychange", load);
     return () => { controller.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", load); };
   }, [symbol, revision]);
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      setPosition((index) => (index + 1) % MARKETS.length);
+    }, 2_000);
+    return () => window.clearInterval(timer);
+  }, [paused]);
 
   const quote = readings[symbol] ?? (symbol === "XAUUSD" ? gold : undefined);
   const points = quote?.points.filter(Number.isFinite) ?? [];
@@ -61,12 +80,19 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
   const line = points.map((value, index) => `${(3 + index * 115 / Math.max(1, points.length - 1)).toFixed(1)},${high === low ? 18 : (35 - (value - low) / (high - low) * 30).toFixed(1)}`).join(" ");
   const digits = Math.min(5, Math.max(2, quote?.decimals ?? 2));
 
-  return <section className="freyr-panel px-2.5 py-1.5 sm:px-3 sm:py-2" aria-label="Market watch" aria-roledescription="carousel" onKeyDown={(event) => {
+  return <section className="freyr-panel px-2.5 py-1.5 sm:px-3 sm:py-2" aria-label="Market watch" aria-roledescription="carousel"
+    onMouseEnter={() => setPaused(true)}
+    onMouseLeave={() => setPaused(false)}
+    onFocusCapture={() => setPaused(true)}
+    onBlurCapture={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+    }}
+    onKeyDown={(event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     setPosition((index) => (index + (event.key === "ArrowRight" ? 1 : MARKETS.length - 1)) % MARKETS.length);
   }}>
-    <button type="button" className="block w-full touch-pan-y rounded-lg text-left" aria-label={`Open ${label} in Markets`}
+    <button type="button" key={symbol} className="market-watch-slide block w-full touch-pan-y rounded-lg text-left" aria-label={`Open ${label} in Markets`}
       onPointerDown={(event) => { startX.current = event.pointerType === "touch" ? event.clientX : null; ignoreClick.current = false; }}
       onPointerUp={(event) => {
         if (startX.current === null) return;
