@@ -28,6 +28,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
   const [readings, setReadings] = useState<Record<string, MarketPulse | undefined>>({});
   const [paused, setPaused] = useState(false);
   const lastFetchedAt = useRef<Record<string, number>>({});
+  const lastGoldRevision = useRef(0);
   const startX = useRef<number | null>(null);
   const ignoreClick = useRef(false);
   const { symbol, label } = MARKETS[position];
@@ -39,7 +40,8 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
     async function load() {
       if (fetching || document.hidden) return;
       const lastFetched = lastFetchedAt.current[symbol] ?? 0;
-      if (Date.now() - lastFetched < 30_000 && !(symbol === "XAUUSD" && revision > 0)) return;
+      const goldWasRefreshed = symbol === "XAUUSD" && revision > lastGoldRevision.current;
+      if (Date.now() - lastFetched < 30_000 && !goldWasRefreshed) return;
       fetching = true;
       try {
         const response = await fetch(`/api/market-pulse?symbol=${symbol}`, { signal: controller.signal, cache: "no-store" });
@@ -47,11 +49,13 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
         const reading: MarketPulse = await response.json();
         if (!controller.signal.aborted) {
           lastFetchedAt.current[symbol] = Date.now();
+          if (symbol === "XAUUSD") lastGoldRevision.current = revision;
           setReadings((prior) => ({ ...prior, [symbol]: reading }));
         }
       } catch {
         if (!controller.signal.aborted) {
           lastFetchedAt.current[symbol] = Date.now();
+          if (symbol === "XAUUSD") lastGoldRevision.current = revision;
           setReadings((prior) => ({ ...prior, [symbol]: { symbol, price: null, status: "UNAVAILABLE", points: [], low: null, high: null, decimals: 2, changePct: null } }));
         }
       } finally { fetching = false; }
