@@ -38,6 +38,20 @@ class ModFlowApiContractTests(unittest.TestCase):
                 main.verify_request(str(int(time.time())), "nonce-1", "0" * 64)
         self.assertEqual(caught.exception.status_code, 401)
 
+    def test_analysis_market_data_response_signs_its_own_path(self):
+        secret = "s" * 48
+        timestamp = str(int(time.time()))
+        nonce = "nonce-market-data"
+        path = "/v1/analysis/market-data"
+        payload = {"ok": True, "engine": "modflow", "symbol": "XAUUSD"}
+        with patch.object(main, "SHARED_SECRET", secret):
+            response = main.signed_response(payload, timestamp, nonce, path)
+        body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
+        digest = hashlib.sha256(body).hexdigest()
+        canonical = f"{timestamp}\\n{nonce}\\nGET\\n{path}\\n{digest}\\n"
+        expected = hmac.new(secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(response.headers["x-modflow-signature"], expected)
+
     def test_response_signature_matches_freyr_contract(self):
         secret = "s" * 48
         timestamp = str(int(time.time()))
