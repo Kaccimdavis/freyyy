@@ -10,6 +10,7 @@ on:
       - fix/background-push-alerts
       - fix/background-push-production
       - feature/freyr-publication-weekend-strategies
+      - integration/unified-vercel-ecosystem-ui
 
 jobs:
   validate:
