@@ -19,6 +19,7 @@ export async function GET() {
       activeTrade: snapshot.active_trade,
       signals: snapshot.signals,
       signalDiagnostics: snapshot.signal_diagnostics ?? null,
+      patternDiagnostics: snapshot.pattern_diagnostics ?? null,
       marketDataClassification: snapshot.market_data_classification ?? null,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
