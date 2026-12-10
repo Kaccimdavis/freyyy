@@ -45,6 +45,12 @@ export interface ModFlowSignalSnapshot {
   signals: ModFlowSignalEvent[];
   pending_events: ModFlowSignalEvent[];
   active_trade: Record<string, unknown> | null;
+  signal_diagnostics?: {
+    decision_counts: Record<string, number>;
+    last_decision: Record<string, unknown>;
+    thresholds: Record<string, number>;
+  };
+  market_data_classification?: string;
   generated_at: number;
 }
 
