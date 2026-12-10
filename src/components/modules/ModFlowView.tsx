@@ -27,6 +27,8 @@ type ModFlowSnapshot = {
   dataAgeMs: number;
   activeTrade: Record<string, unknown> | null;
   signals: ModFlowEvent[];
+  signalDiagnostics?: { decision_counts: Record<string, number>; last_decision: Record<string, unknown>; thresholds: Record<string, number> } | null;
+  marketDataClassification?: string | null;
 };
 
 export function ModFlowView({ timezone }: { timezone: string }) {
@@ -88,6 +90,25 @@ export function ModFlowView({ timezone }: { timezone: string }) {
               <div><div className="text-[10px] text-ink-tertiary">Last update</div><div className="mt-1 text-sm text-ink">{new Date(data.observedAt).toLocaleTimeString("en-GB", { timeZone: timezone })}</div></div>
               <div><div className="text-[10px] text-ink-tertiary">Signal alerts</div><div className={`mt-1 text-sm font-medium ${data.webhookConfigured ? "text-bull" : "text-amber-400"}`}>{data.webhookConfigured ? "Connected" : "Setup required"}</div></div>
             </div>
+          </Panel>
+
+          <Panel>
+            <h3 className="mb-1 text-sm font-semibold text-ink">Signal-generation diagnostics</h3>
+            <p className="mb-3 text-[11px] leading-relaxed text-ink-secondary">Why ModFlow accepts or rejects entry candidates. Counts reset when the engine restarts.</p>
+            {data.signalDiagnostics ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+                  {Object.entries(data.signalDiagnostics.decision_counts ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, count]) => (
+                    <div key={reason} className="rounded-lg bg-inset p-3"><div className="text-[10px] text-ink-tertiary">{reason.replaceAll("_", " ")}</div><div className="mt-1 font-mono text-lg text-ink">{count}</div></div>
+                  ))}
+                </div>
+                <div className="mt-3 space-y-1 text-[11px] text-ink-secondary">
+                  <p>Last decision: <strong className="font-medium text-ink">{String(data.signalDiagnostics.last_decision?.reason ?? "No candidate evaluated yet").replaceAll("_", " ")}</strong></p>
+                  <p>Minimum R:R: <strong className="font-medium text-ink">{Number(data.signalDiagnostics.thresholds?.min_rr_ratio ?? 1.8).toFixed(1)}R</strong> · Cooldown: <strong className="font-medium text-ink">{Math.round(Number(data.signalDiagnostics.thresholds?.signal_cooldown_seconds ?? 600) / 60)} min</strong></p>
+                </div>
+              </>
+            ) : <p className="text-sm text-ink-secondary">Diagnostics will appear when the updated ModFlow engine is deployed.</p>}
+            {data.marketDataClassification && <p className="mt-3 border-t border-ink/[0.08] pt-3 text-[10px] leading-relaxed text-ink-tertiary">Data note: {data.marketDataClassification}</p>}
           </Panel>
 
           <Panel>
