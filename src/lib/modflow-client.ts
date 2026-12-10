@@ -57,6 +57,7 @@ export interface ModFlowSignalSnapshot {
     detector_hits: Record<string, number>;
     last_pattern_at_ms: number | null;
   };
+  profile_diagnostics?: { session_date: string | null; derived_candles: number; quality: string; profile_levels_are_measured: boolean };
   market_data_classification?: string;
   generated_at: number;
 }
