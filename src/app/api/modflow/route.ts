@@ -18,6 +18,8 @@ export async function GET() {
       dataAgeMs: snapshot.data_age_ms,
       activeTrade: snapshot.active_trade,
       signals: snapshot.signals,
+      signalDiagnostics: snapshot.signal_diagnostics ?? null,
+      marketDataClassification: snapshot.market_data_classification ?? null,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Hosted ModFlow status unavailable:", error);
