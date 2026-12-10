@@ -28,6 +28,7 @@ type ModFlowSnapshot = {
   activeTrade: Record<string, unknown> | null;
   signals: ModFlowEvent[];
   signalDiagnostics?: { decision_counts: Record<string, number>; last_decision: Record<string, unknown>; thresholds: Record<string, number> } | null;
+  patternDiagnostics?: { candles_scanned: number; candles_with_pattern: number; candles_without_pattern: number; detector_hits: Record<string, number>; last_pattern_at_ms: number | null } | null;
   marketDataClassification?: string | null;
 };
 
@@ -109,6 +110,20 @@ export function ModFlowView({ timezone }: { timezone: string }) {
               </>
             ) : <p className="text-sm text-ink-secondary">Diagnostics will appear when the updated ModFlow engine is deployed.</p>}
             {data.marketDataClassification && <p className="mt-3 border-t border-ink/[0.08] pt-3 text-[10px] leading-relaxed text-ink-tertiary">Data note: {data.marketDataClassification}</p>}
+          </Panel>
+
+          <Panel>
+            <h3 className="mb-3 text-sm font-semibold text-ink">Detector activity</h3>
+            {data.patternDiagnostics ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                  {[["M1 candles scanned", data.patternDiagnostics.candles_scanned], ["Candles with patterns", data.patternDiagnostics.candles_with_pattern], ["No pattern", data.patternDiagnostics.candles_without_pattern], ["Pattern hits", Object.values(data.patternDiagnostics.detector_hits ?? {}).reduce((sum, value) => sum + value, 0)]].map(([label, value]) => <div key={String(label)} className="rounded-lg bg-inset p-3"><div className="text-[10px] text-ink-tertiary">{label}</div><div className="mt-1 font-mono text-lg text-ink">{Number(value).toLocaleString("en-US")}</div></div>)}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-ink-secondary">
+                  {Object.entries(data.patternDiagnostics.detector_hits ?? {}).map(([name, count]) => <span key={name}>{name}: <strong className="text-ink">{count}</strong></span>)}
+                </div>
+              </>
+            ) : <p className="text-sm text-ink-secondary">Detector counts will appear after the updated engine is deployed.</p>}
           </Panel>
 
           <Panel>
