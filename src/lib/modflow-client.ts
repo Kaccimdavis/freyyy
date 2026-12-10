@@ -50,6 +50,13 @@ export interface ModFlowSignalSnapshot {
     last_decision: Record<string, unknown>;
     thresholds: Record<string, number>;
   };
+  pattern_diagnostics?: {
+    candles_scanned: number;
+    candles_with_pattern: number;
+    candles_without_pattern: number;
+    detector_hits: Record<string, number>;
+    last_pattern_at_ms: number | null;
+  };
   market_data_classification?: string;
   generated_at: number;
 }
