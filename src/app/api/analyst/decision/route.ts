@@ -20,9 +20,15 @@ export async function GET() {
     const enter = [...snapshot.signals].reverse().find((event) =>
       event.action === "enter" && Date.now() - event.timestamp_ms <= 10 * 60_000
     );
+    const waitReasons = new Set([
+      "level_confirmation_wait", "cooldown", "vwap_flow_unconfirmed",
+      "vwap_missing_profile_levels", "vwap_no_nearby_level", "vwap_level_direction_mismatch",
+      "missing_profile_levels", "no_nearby_level", "level_direction_mismatch",
+      "score_below_threshold", "no_valid_structural_target",
+    ]);
     const decision = active ? "ACTIVE_TRADE" : enter ? "CONFIRM" :
       reason === "level_confirmation_veto" ? "VETO" :
-      reason === "level_confirmation_wait" || reason === "cooldown" ? "WAIT" : "NO_SETUP";
+      waitReasons.has(reason) ? "WAIT" : "NO_SETUP";
     return NextResponse.json({
       engine: "ModFlow",
       symbol: "XAUUSD",
