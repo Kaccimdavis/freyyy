@@ -57,7 +57,7 @@ export interface ModFlowSignalSnapshot {
     detector_hits: Record<string, number>;
     last_pattern_at_ms: number | null;
   };
-  profile_diagnostics?: { session_date: string | null; derived_candles: number; quality: string; profile_levels_are_measured: boolean };
+  profile_diagnostics?: { session_date: string | null; derived_candles: number; quality: string; profile_levels_are_measured: boolean; coverage_start_ms?: number | null; coverage_minutes?: number };
   location_map?: {
     session_date: string;
     direction: string;
