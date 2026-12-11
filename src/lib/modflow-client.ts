@@ -62,6 +62,7 @@ export interface ModFlowSignalSnapshot {
     session_date: string;
     direction: string;
     profile_shape: string;
+    current_price: number;
     poc: number;
     vah: number;
     val: number;
