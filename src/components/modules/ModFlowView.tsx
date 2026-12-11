@@ -121,7 +121,7 @@ export function ModFlowView({ timezone }: { timezone: string }) {
                         }`}>{String(data.signalDiagnostics.last_decision?.reason).replace("level_confirmation_", "")}</strong>
                       </div>
                       <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{String(data.signalDiagnostics.last_decision?.confirmation_reason ?? "Waiting for sufficient evidence.")}</p>
-                      {data.signalDiagnostics.last_decision?.level_type && <p className="mt-1 text-[10px] text-ink-tertiary">Mapped level: {String(data.signalDiagnostics.last_decision.level_type).replaceAll("_", " ")} · {Number(data.signalDiagnostics.last_decision?.level_price ?? 0).toFixed(2)}</p>}
+                      {Boolean(data.signalDiagnostics.last_decision?.level_type) && <p className="mt-1 text-[10px] text-ink-tertiary">Mapped level: {String(data.signalDiagnostics.last_decision.level_type).replaceAll("_", " ")} · {Number(data.signalDiagnostics.last_decision?.level_price ?? 0).toFixed(2)}</p>}
                     </div>
                   )}
                   <p>Minimum R:R: <strong className="font-medium text-ink">{Number(data.signalDiagnostics.thresholds?.min_rr_ratio ?? 1.8).toFixed(1)}R</strong> · Cooldown: <strong className="font-medium text-ink">{Math.round(Number(data.signalDiagnostics.thresholds?.signal_cooldown_seconds ?? 600) / 60)} min</strong></p>
