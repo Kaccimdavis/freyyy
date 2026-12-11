@@ -99,9 +99,9 @@ export function ScreenshotAnalyzePanel() {
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {TIMEFRAMES.map((timeframe, index) => <div key={timeframe} className="rounded-lg border border-outline bg-inset p-3">
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Timeframe {index + 1}</div>
+            <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Stage {index + 1}</div>
             <div className="mt-1 text-lg font-bold text-ink">{timeframe.toUpperCase()}</div>
-            <div className="mt-1 text-[9px] text-ink-secondary">Completed candles</div>
+            <div className="mt-1 text-[9px] text-ink-secondary">AK Gold decision stage</div>
           </div>)}
         </div>
         <p className="text-[10px] leading-relaxed text-ink-secondary">No screenshots required. AK Gold checks qualified profile levels, pattern formation, order-flow confirmation and the same risk gates used by live signal generation.</p>
