@@ -1,126 +1,223 @@
 "use client";
 
-import { useState } from "react";
-import { Activity, LoaderCircle, RotateCcw } from "lucide-react";
+import { useMemo, useState } from "react";
+import { LoaderCircle, RotateCcw, TrendingUp, TrendingDown, Minus, Activity } from "lucide-react";
 import { Button, ErrorBanner, SectionLabel } from "@/components/ui/primitives";
 
-type Level = { price: number; level_type: string; direction: string; strength: number; source_dates: string[]; notes: string };
-type Result = {
-  engine: string; symbol: string; source: string; dataAgeMs: number; observedAt: number;
-  decision: "ACTIVE_TRADE" | "CONFIRM" | "WAIT" | "VETO" | "NO_SETUP";
-  decisionReason: string; lastDecision: Record<string, unknown>; decisionCounts: Record<string, number>;
-  thresholds: Record<string, number>;
-  locationMap: null | { session_date: string; direction: string; profile_shape: string; current_price: number; poc: number; vah: number; val: number; levels: Level[] };
-  activeTrade: Record<string, unknown> | null; confirmedSignal: Record<string, unknown> | null;
-  marketDataClassification: string | null; generatedAt: string;
+const TIMEFRAMES = ["1d", "4h", "1h", "15m"] as const;
+type Reading = {
+  timeframe: string; bars: number; currentPrice: number; bias: string; structure: string;
+  structureBias: string; delta: number | null; poc: number | null; vah: number | null; val: number | null;
+  bidPressurePct: number | null; askPressurePct: number | null; hasAggressorVolume: boolean; validationNotes: string[];
+  levels: Array<{ label: string; kind: string; price: number; side: string; swept: boolean }>;
+  events: Array<{ type: string; direction: string; price: number; detail: string }>;
+  flowEvents: Array<{ time: number; type: string; side: string; price: number; detail: string }>;
+  zones: Array<{ label: string; direction: string; high: number; low: number; mitigated: boolean }>;
+};
+type Analysis = {
+  verdict: "BULLISH" | "BEARISH" | "NO TRADE"; confidence: number; thesis: string;
+  timeframeAnalysis: Array<{ timeframe: string; bias: string; reading: string }>;
+  orderFlow: string; entryZone: { low: number; high: number; reason: string }; stopLoss: number;
+  targets: Array<{ label: string; price: number; reason: string }>;
+  invalidation: string; risk: string; executionPlan: string; noTradeReason: string;
+  tradeScenarios: { buy: { entry: number; stopLoss: number; takeProfit: number }; sell: { entry: number; stopLoss: number; takeProfit: number } };
+};
+type BatchResult = {
+  analysis: Analysis; readings: Reading[]; source: string; dataAgeMs: number;
+  orderBookStatus: string; generatedAt: string;
 };
 
-const verdictLabel: Record<Result["decision"], string> = {
-  ACTIVE_TRADE: "ACTIVE TRADE", CONFIRM: "CONFIRM", WAIT: "WAIT", VETO: "VETO", NO_SETUP: "NO SETUP",
-};
+function price(value: number | null | undefined) {
+  return value == null || !Number.isFinite(value) || value === 0 ? "—" : value.toFixed(2);
+}
+function signed(value: number | null) {
+  return value == null || !Number.isFinite(value) ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
+}
+function flowScore(reading: Reading) {
+  const bid = reading.bidPressurePct, ask = reading.askPressurePct;
+  const imbalance = bid == null || ask == null ? 0 : Math.min(100, Math.abs(bid - ask));
+  const deltaSupport = reading.delta == null ? 0 : Math.min(20, Math.abs(reading.delta) / (Math.abs(reading.delta) + 100) * 20);
+  return Math.round(imbalance * 0.8 + deltaSupport);
+}
+function gradeFor(analysis: Analysis) {
+  if (analysis.verdict === "NO TRADE") return "—";
+  const direction = analysis.verdict === "BULLISH" ? "BULL" : "BEAR";
+  const aligned = analysis.timeframeAnalysis.filter(x => x.bias.toUpperCase().includes(direction)).length;
+  const score = analysis.confidence * 0.7 + (aligned / Math.max(1, analysis.timeframeAnalysis.length)) * 30;
+  if (score >= 92) return "A+";
+  if (score >= 88) return "A";
+  if (score >= 84) return "A−";
+  if (score >= 80) return "B+";
+  if (score >= 76) return "B";
+  if (score >= 72) return "B−";
+  if (score >= 66) return "C+";
+  return "C";
+}
 
 export function ScreenshotAnalyzePanel() {
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<BatchResult | null>(null);
   const [error, setError] = useState("");
 
-  async function analyze() {
+  async function analyzeAll() {
     if (busy) return;
     setBusy(true); setError(""); setResult(null);
     try {
-      const response = await fetch("/api/analyst/decision", { cache: "no-store" });
+      const response = await fetch("/api/analyst/screenshot/batch", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ symbol: "XAUUSD" }),
+      });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "ModFlow analysis is unavailable.");
-      setResult(data as Result);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "ModFlow analysis is unavailable.");
-    } finally {
-      setBusy(false);
-    }
+      if (!response.ok) throw new Error(data.error ?? "Combined chart analysis failed.");
+      setResult(data as BatchResult);
+    } catch (e) { setError(e instanceof Error ? e.message : "Combined chart analysis failed."); }
+    finally { setBusy(false); }
   }
 
-  const location = result?.locationMap;
-  const decisionColor = result?.decision === "CONFIRM" || result?.decision === "ACTIVE_TRADE"
-    ? "text-bull" : result?.decision === "VETO" ? "text-bear" : "text-ink";
+  function reset() {
+    setResult(null); setError("");
+  }
 
+  const analysis = result?.analysis;
+  const verdictClass = analysis?.verdict === "BULLISH" ? "text-bull" : analysis?.verdict === "BEARISH" ? "text-bear" : "text-ink";
+  const strongestFlow = useMemo(() => result?.readings.length ? [...result.readings].sort((a, b) => flowScore(b) - flowScore(a))[0] : null, [result]);
   return (
-    <section className="space-y-4" aria-label="Unified ModFlow analysis">
+    <section className="space-y-4" aria-label="Chart analysis">
       <header className="space-y-1">
-        <SectionLabel>FREYR · MODFLOW INTELLIGENCE</SectionLabel>
-        <h1 className="text-xl font-bold tracking-tight text-ink">Market Analysis</h1>
-        <p className="text-[12px] leading-relaxed text-ink-secondary">
-          Analyze requests the same live decision state used by automatic signal generation. No separate Freyr strategy or forced trade verdict.
-        </p>
+        <SectionLabel>FREYR · MARKET INTELLIGENCE</SectionLabel>
+        <h1 className="text-xl font-bold tracking-tight text-ink">Chart Analysis</h1>
+        <p className="text-[12px] leading-relaxed text-ink-secondary">Freyr calculates structure, liquidity, volume and order flow directly from verified market data — no screenshots, AI interpretation or API credits.</p>
       </header>
 
-      <section className="freyr-panel space-y-3 p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div><div className="text-[10px] uppercase tracking-wider text-ink-tertiary">Instrument</div><div className="mt-1 text-lg font-bold text-ink">XAUUSD · Gold</div></div>
-          <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold text-ink-secondary">LIVE MODFLOW</span>
+      <section className="freyr-panel space-y-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">Instrument</div>
+            <div className="mt-1 text-lg font-bold text-ink">XAUUSD · Gold</div>
+          </div>
+          <span className="rounded-full border border-outline px-3 py-1.5 text-[10px] font-bold tracking-wide text-ink-secondary">LIVE MODFLOW DATA</span>
         </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {TIMEFRAMES.map((timeframe, index) => <div key={timeframe} className="rounded-lg border border-outline bg-inset p-3">
+            <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Timeframe {index + 1}</div>
+            <div className="mt-1 text-lg font-bold text-ink">{timeframe.toUpperCase()}</div>
+            <div className="mt-1 text-[9px] text-ink-secondary">Completed candles</div>
+          </div>)}
+        </div>
+        <p className="text-[10px] leading-relaxed text-ink-secondary">No screenshots required. Freyr retrieves verified XAUUSD candles and live order-book data, then calculates the four timeframes automatically.</p>
         {error && <ErrorBanner message={error} />}
-        <Button size="md" variant="primary" className="w-full" disabled={busy} onClick={() => void analyze()}>
-          {busy ? <><LoaderCircle size={15} className="animate-spin" /> Reading live decision…</> : "Analyze XAUUSD"}
+        <Button size="md" variant="primary" className="w-full" disabled={busy} onClick={() => void analyzeAll()}>
+          {busy ? <><LoaderCircle size={15} className="animate-spin" /> Analyzing live market data…</> : "Analyze XAUUSD"}
         </Button>
       </section>
 
-      {result && <>
-        <section className="freyr-panel space-y-3 p-4">
-          <SectionLabel>01 · Engine decision</SectionLabel>
-          <div className={`text-2xl font-extrabold tracking-tight ${decisionColor}`}>{verdictLabel[result.decision]}</div>
-          <p className="text-[12px] leading-relaxed text-ink-secondary">{result.decisionReason}</p>
-          <div className="grid grid-cols-2 gap-2 text-[10px]">
-            <div className="rounded-md bg-inset p-2"><div className="text-ink-tertiary">Source</div><div className="mt-1 font-semibold text-ink">{result.source}</div></div>
-            <div className="rounded-md bg-inset p-2"><div className="text-ink-tertiary">Feed age</div><div className="mt-1 font-semibold text-ink">{Math.max(0, Math.round(result.dataAgeMs / 1000))}s</div></div>
+      <aside className="rounded-lg border border-outline bg-panel/60 p-3">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">Analysis tip</div>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink">Freyr reads 1D for the overall directional bias, 4H for major structure and liquidity, 1H for setup development, and 15M for entry confirmation. A trade is rejected if live order flow, Delta Flip, absorption, or risk geometry does not confirm.</p>
+      </aside>
+
+      {analysis && result && <>
+        <section className="freyr-panel space-y-3 p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <SectionLabel>01 · Higher-timeframe alignment</SectionLabel>
+              <div className={`mt-1 text-2xl font-extrabold tracking-tight ${verdictClass}`}>{analysis.verdict}</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{analysis.thesis}</p>
+            </div>
+            <div className="shrink-0 rounded-lg border border-outline bg-inset px-3 py-2 text-center">
+              <div className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">Confluence</div>
+              <div className="text-2xl font-black text-ink">{analysis.confidence}%</div>
+            </div>
+          </div>
+          {analysis.verdict === "NO TRADE" && analysis.noTradeReason && <div className="rounded-md border border-outline p-3 text-[11px] text-ink-secondary">{analysis.noTradeReason}</div>}
+        </section>
+
+        <section className="freyr-panel space-y-3 p-4 sm:p-5">
+          <div><SectionLabel>02 · Top-down timeframe</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Daily → 4H → 1H → 15M</h2></div>
+          <div className="space-y-2">
+            {analysis.timeframeAnalysis.map((item, index) => {
+              const bullish = item.bias.toUpperCase().includes("BULL");
+              const bearish = item.bias.toUpperCase().includes("BEAR");
+              return <div key={item.timeframe} className="rounded-lg border border-outline bg-panel/50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2"><span className="grid size-6 place-items-center rounded-md bg-inset text-[10px] font-bold text-ink-secondary">{index + 1}</span><span className="text-[12px] font-bold text-ink">{item.timeframe.toUpperCase()}</span></div>
+                  <span className={`text-[10px] font-bold ${bullish ? "text-bull" : bearish ? "text-bear" : "text-ink-secondary"}`}>{item.bias}</span>
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-ink-secondary">{item.reading}</p>
+              </div>;
+            })}
           </div>
         </section>
 
-        <section className="freyr-panel space-y-3 p-4">
-          <SectionLabel>02 · Where to look</SectionLabel>
-          {location ? <>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <div className="rounded-md bg-inset p-2"><div className="text-ink-tertiary">Current price</div><strong className="text-ink">{location.current_price.toFixed(2)}</strong></div>
-              <div className="rounded-md bg-inset p-2"><div className="text-ink-tertiary">Profile shape</div><strong className="text-ink">{location.profile_shape}</strong></div>
-              <div className="rounded-md bg-inset p-2"><div className="text-ink-tertiary">POC</div><strong className="text-ink">{location.poc.toFixed(2)}</strong></div>
-              <div className="rounded-md bg-inset p-2"><div className="text-ink-tertiary">VAH / VAL</div><strong className="text-ink">{location.vah.toFixed(2)} / {location.val.toFixed(2)}</strong></div>
-            </div>
-            <div className="space-y-2">
-              {location.levels.length ? location.levels.map((level, i) => <div key={`${level.level_type}-${level.price}-${i}`} className="rounded-md border border-outline p-3">
-                <div className="flex justify-between gap-2 text-[11px]"><strong className="text-ink">{level.level_type.replaceAll("_", " ")}</strong><strong className="font-mono text-ink">{level.price.toFixed(2)}</strong></div>
-                <p className="mt-1 text-[10px] text-ink-secondary">{level.direction} · strength {level.strength.toFixed(0)} · {level.notes}</p>
-              </div>) : <p className="text-[11px] text-ink-secondary">No qualified levels are currently mapped. The engine will not invent a location.</p>}
-            </div>
-          </> : <p className="text-[11px] text-ink-secondary">The engine has not established a qualified location map yet.</p>}
-        </section>
-
-        <section className="freyr-panel space-y-3 p-4">
-          <SectionLabel>03 · What to look for</SectionLabel>
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-ink"><Activity size={14}/> Live engine evidence and rejection diagnostics</div>
-          <p className="text-[11px] leading-relaxed text-ink-secondary">
-            {typeof result.lastDecision.signal_type === "string" ? `Latest candidate: ${result.lastDecision.signal_type}. ` : ""}
-            {typeof result.lastDecision.level_price === "number" ? `Level: ${result.lastDecision.level_price.toFixed(2)}. ` : ""}
-            {typeof result.lastDecision.confirmation_reason === "string" ? result.lastDecision.confirmation_reason : "No recent candidate has reached the confirmation stage. The engine continues monitoring its mapped levels."}
-          </p>
-          <div className="space-y-1">
-            {Object.entries(result.decisionCounts).slice(-8).map(([reason, count]) => <div key={reason} className="flex justify-between gap-3 text-[10px]"><span className="text-ink-secondary">{reason.replaceAll("_", " ")}</span><strong className="text-ink">{count}</strong></div>)}
+        <section className="freyr-panel space-y-3 p-4 sm:p-5">
+          <div><SectionLabel>03 · Order-flow engine readings</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">ModFlow market evidence</h2></div>
+          <div className="rounded-lg border border-outline bg-panel/50 p-3">
+            <div className="flex items-center gap-2"><Activity size={15} className="text-ink-secondary"/><span className="text-[11px] font-semibold text-ink">Strongest measured timeframe</span></div>
+            <div className="mt-1 text-lg font-bold text-ink">{strongestFlow?.timeframe.toUpperCase() ?? "—"}</div>
+            <p className="mt-1 text-[10px] leading-relaxed text-ink-secondary">Ranked by measured bid/ask pressure imbalance and delta. Relative strength only, not a standalone trade signal.</p>
           </div>
+          <div className="space-y-2">
+            {result.readings.map(reading => <div key={reading.timeframe} className="rounded-md border border-outline p-3">
+              <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-ink">{reading.timeframe.toUpperCase()}</span><span className="text-[10px] text-ink-secondary">Delta {signed(reading.delta)}</span></div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-[10px]">
+                <div><span className="text-ink-tertiary">POC</span><div className="font-semibold text-ink">{price(reading.poc)}</div></div>
+                <div><span className="text-ink-tertiary">VAH</span><div className="font-semibold text-ink">{price(reading.vah)}</div></div>
+                <div><span className="text-ink-tertiary">VAL</span><div className="font-semibold text-ink">{price(reading.val)}</div></div>
+              </div>
+              <div className="mt-2 flex flex-wrap justify-between gap-2 text-[9px] text-ink-secondary"><span>Bid pressure {reading.bidPressurePct == null ? "—" : `${reading.bidPressurePct.toFixed(1)}%`}</span><span>Ask pressure {reading.askPressurePct == null ? "—" : `${reading.askPressurePct.toFixed(1)}%`}</span></div>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[8px] font-bold tracking-wide">
+                <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.hasAggressorVolume ? "AGGRESSOR TAPE VERIFIED" : "DELTA ESTIMATED"}</span>
+                <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.flowEvents.some(event => event.type === "DELTA_FLIP" && event.side === analysis.verdict) ? "DELTA FLIP CONFIRMED" : "NO MATCHING DELTA FLIP"}</span>
+                <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.flowEvents.some(event => event.type === "ABSORPTION" && event.side === analysis.verdict) ? "ABSORPTION CONFIRMED" : "NO MATCHING ABSORPTION"}</span>
+              </div>
+            </div>)}
+          </div>
+          <p className="text-[10px] leading-relaxed text-ink-secondary">{analysis.orderFlow}</p>
+          <p className="text-[9px] text-ink-tertiary">Source: {result.source} · Order book: {result.orderBookStatus} · Data age: {Math.round(result.dataAgeMs / 1000)}s</p>
         </section>
 
-        <section className="freyr-panel space-y-2 p-4">
-          <SectionLabel>04 · Confirmation</SectionLabel>
-          <div className={`text-lg font-extrabold ${decisionColor}`}>{verdictLabel[result.decision]}</div>
-          <p className="text-[11px] leading-relaxed text-ink-secondary">
-            {result.decision === "CONFIRM" ? "ModFlow has an eligible confirmed entry event. The normal publication pipeline and risk checks still govern delivery." :
-             result.decision === "ACTIVE_TRADE" ? "A trade is already active. The one-active-trade rule prevents a second entry." :
-             result.decision === "VETO" ? "The latest candidate was rejected by contradictory confirmation evidence." :
-             result.decision === "WAIT" ? "The candidate is not confirmed yet. No entry should be published while the engine waits." :
-             "No eligible entry candidate is currently recorded. No trade is recommended; monitoring continues."}
-          </p>
-          {result.thresholds.min_composite_score !== undefined && <p className="text-[9px] text-ink-tertiary">Engine minimum score {result.thresholds.min_composite_score} · cooldown {result.thresholds.signal_cooldown_seconds}s · minimum RR {result.thresholds.min_rr_ratio}R</p>}
+        <section className="space-y-3">
+          <div><SectionLabel>04 · Trade levels</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Both directional scenarios</h2></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[24px] border border-bull/30 bg-panel p-4">
+              <div className="text-[12px] font-extrabold tracking-widest text-bull">BUY</div>
+              <div className="mt-1 text-[9px] text-ink-tertiary">{analysis.verdict === "BULLISH" ? "DIRECTION CONFIRMED" : "CONDITIONAL SCENARIO"}</div>
+              <div className="mt-4 space-y-3 text-[11px]">
+                <div className="flex items-center justify-between gap-1"><span className="text-ink-tertiary">ENTRY</span><strong className="text-right font-mono text-ink">{price(analysis.tradeScenarios.buy.entry)}</strong></div>
+                <div className="flex items-center justify-between gap-1"><span className="text-ink-tertiary">SL</span><strong className="text-right font-mono text-bear">{price(analysis.tradeScenarios.buy.stopLoss)}</strong></div>
+                <div className="flex items-center justify-between gap-1"><span className="text-ink-tertiary">TP</span><strong className="text-right font-mono text-bull">{price(analysis.tradeScenarios.buy.takeProfit)}</strong></div>
+              </div>
+            </div>
+            <div className="rounded-[24px] border border-bear/30 bg-panel p-4">
+              <div className="text-[12px] font-extrabold tracking-widest text-bear">SELL</div>
+              <div className="mt-1 text-[9px] text-ink-tertiary">{analysis.verdict === "BEARISH" ? "DIRECTION CONFIRMED" : "CONDITIONAL SCENARIO"}</div>
+              <div className="mt-4 space-y-3 text-[11px]">
+                <div className="flex items-center justify-between gap-1"><span className="text-ink-tertiary">ENTRY</span><strong className="text-right font-mono text-ink">{price(analysis.tradeScenarios.sell.entry)}</strong></div>
+                <div className="flex items-center justify-between gap-1"><span className="text-ink-tertiary">SL</span><strong className="text-right font-mono text-bear">{price(analysis.tradeScenarios.sell.stopLoss)}</strong></div>
+                <div className="flex items-center justify-between gap-1"><span className="text-ink-tertiary">TP</span><strong className="text-right font-mono text-bull">{price(analysis.tradeScenarios.sell.takeProfit)}</strong></div>
+              </div>
+            </div>
+          </div>
+          <p className="text-[10px] leading-relaxed text-ink-secondary">{analysis.entryZone.reason} The opposite direction is conditional and must not be treated as confirmed.</p>
         </section>
-        <div className="text-[9px] leading-relaxed text-ink-tertiary">{result.marketDataClassification ?? "Live market-data assessment."} · Updated {new Date(result.generatedAt).toLocaleString()}</div>
-        <Button size="md" variant="secondary" className="w-full" onClick={() => { setResult(null); setError(""); }}><RotateCcw size={14}/> Analyze again</Button>
-      </>}
-    </section>
+
+        <section className="freyr-panel space-y-2 p-4 sm:p-5">
+          <SectionLabel>05 · Invalidation</SectionLabel>
+          <p className="text-[12px] leading-relaxed text-ink">{analysis.invalidation}</p>
+        </section>
+
+        <section className="freyr-panel space-y-2 p-4 sm:p-5">
+          <SectionLabel>06 · Trade plan</SectionLabel>
+          <p className="text-[12px] leading-relaxed text-ink">{analysis.executionPlan}</p>
+        </section>
+
+        <section className="freyr-panel space-y-2 p-4 sm:p-5">
+          <SectionLabel>07 · Risk</SectionLabel>
+          <p className="text-[12px] leading-relaxed text-ink">{analysis.risk}</p>
+        </section>
+
+        <Button size="md" variant="secondary" className="w-full" onClick={reset}><RotateCcw size={14}/> Analyze new charts</Button>
+        <p className="text-center text-[9px] text-ink-tertiary">Deterministic market-data assessment · Not a published Freyr trading signal.</p>
+      </>}    </section>
   );
 }
