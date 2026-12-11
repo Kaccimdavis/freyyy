@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     const last = diagnostics?.last_decision ?? {};
     const active = snapshot.active_trade;
     const phase = String(active?.phase ?? "").toUpperCase();
-    const activePosition = Boolean(active && !["WATCHING", "CLOSED"].includes(phase));
+    const activePosition = Boolean(active && ["POSITION_OPEN", "BREAK_EVEN", "TRAILING"].includes(phase));
 
     const now = Date.now();
     const recentEntry = [...snapshot.signals].reverse().find((event) =>
