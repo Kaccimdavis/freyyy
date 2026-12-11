@@ -7,7 +7,7 @@ const bands = { value: 100, upper1: 101, lower1: 99, upper2: 102, lower2: 98, se
 
 test("session VWAP uses volume-weighted typical price and standard-deviation bands", () => {
   const candles = Array.from({ length: 12 }, (_, i) => ({
-    time: now - (11 - i) * 60_000, open: 99, high: 101, low: 98, close: 100,
+    time: now - (11 - i) * 60_000, open: 99, high: 100.5 + (i % 3) * 0.5, low: 98, close: 99.5 + (i % 4) * 0.25,
     volume: 10, buyVolume: 6, sellVolume: 4,
   }));
   const result = calculateSessionVwap(candles, now);
@@ -23,7 +23,7 @@ test("VWAP lower-band rejection is confirmed only after bullish rejection candle
     { time: 1, open: 100, high: 100.5, low: 99.5, close: 100, volume: 10 },
     { time: 2, open: 100, high: 100.2, low: 99.2, close: 99.4, volume: 10 },
     { time: 3, open: 99.4, high: 99.7, low: 98.8, close: 99.2, volume: 10 },
-    { time: 4, open: 99.1, high: 99.8, low: 98.9, close: 99.6, volume: 10 },
+    { time: 4, open: 99.1, high: 99.8, low: 98.7, close: 99.6, volume: 10 },
   ];
   const result = detectVwapSetup(candles, bands);
   assert.equal(result.signal, "LOWER_BAND_REJECTION_BUY");

@@ -45,6 +45,30 @@ export interface ModFlowSignalSnapshot {
   signals: ModFlowSignalEvent[];
   pending_events: ModFlowSignalEvent[];
   active_trade: Record<string, unknown> | null;
+  signal_diagnostics?: {
+    decision_counts: Record<string, number>;
+    last_decision: Record<string, unknown>;
+    thresholds: Record<string, number>;
+  };
+  pattern_diagnostics?: {
+    candles_scanned: number;
+    candles_with_pattern: number;
+    candles_without_pattern: number;
+    detector_hits: Record<string, number>;
+    last_pattern_at_ms: number | null;
+  };
+  profile_diagnostics?: { session_date: string | null; derived_candles: number; quality: string; profile_levels_are_measured: boolean; coverage_start_ms?: number | null; coverage_minutes?: number };
+  location_map?: {
+    session_date: string;
+    direction: string;
+    profile_shape: string;
+    current_price: number;
+    poc: number;
+    vah: number;
+    val: number;
+    levels: Array<{ price: number; level_type: string; direction: string; strength: number; source_dates: string[]; notes: string }>;
+  } | null;
+  market_data_classification?: string;
   generated_at: number;
 }
 
@@ -54,8 +78,14 @@ function requiredEnv(name: string): string {
   return value;
 }
 
+function modflowBaseUrl(): string {
+  const value = (process.env.MODFLOW_INTERNAL_URL ?? process.env.MODFLOW_BASE_URL)?.trim();
+  if (!value) throw new Error("MODFLOW_INTERNAL_URL or MODFLOW_BASE_URL is not configured");
+  return value.replace(/\/+$/, "");
+}
+
 export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
-  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const baseUrl = modflowBaseUrl();
   const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
@@ -156,7 +186,7 @@ export interface ModFlowAnalysisMarketData {
 }
 
 export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisMarketData> {
-  const baseUrl = requiredEnv("MODFLOW_BASE_URL").replace(/\/+$/, "");
+  const baseUrl = modflowBaseUrl();
   const secret = requiredEnv("FREYR_MODFLOW_SHARED_SECRET");
   if (secret.length < 32) throw new Error("FREYR_MODFLOW_SHARED_SECRET must contain at least 32 characters");
 
