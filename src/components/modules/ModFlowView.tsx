@@ -111,6 +111,19 @@ export function ModFlowView({ timezone }: { timezone: string }) {
                 </div>
                 <div className="mt-3 space-y-1 text-[11px] text-ink-secondary">
                   <p>Last decision: <strong className="font-medium text-ink">{String(data.signalDiagnostics.last_decision?.reason ?? "No candidate evaluated yet").replaceAll("_", " ")}</strong></p>
+                  {String(data.signalDiagnostics.last_decision?.reason ?? "").startsWith("level_confirmation_") && (
+                    <div className="mt-2 rounded-lg border border-ink/[0.08] bg-inset p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-tertiary">AK level decision</span>
+                        <strong className={`text-xs font-semibold uppercase ${
+                          String(data.signalDiagnostics.last_decision?.reason).endsWith("green") ? "text-bull" :
+                          String(data.signalDiagnostics.last_decision?.reason).endsWith("veto") ? "text-bear" : "text-amber-400"
+                        }`}>{String(data.signalDiagnostics.last_decision?.reason).replace("level_confirmation_", "")}</strong>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{String(data.signalDiagnostics.last_decision?.confirmation_reason ?? "Waiting for sufficient evidence.")}</p>
+                      {data.signalDiagnostics.last_decision?.level_type && <p className="mt-1 text-[10px] text-ink-tertiary">Mapped level: {String(data.signalDiagnostics.last_decision.level_type).replaceAll("_", " ")} · {Number(data.signalDiagnostics.last_decision?.level_price ?? 0).toFixed(2)}</p>}
+                    </div>
+                  )}
                   <p>Minimum R:R: <strong className="font-medium text-ink">{Number(data.signalDiagnostics.thresholds?.min_rr_ratio ?? 1.8).toFixed(1)}R</strong> · Cooldown: <strong className="font-medium text-ink">{Math.round(Number(data.signalDiagnostics.thresholds?.signal_cooldown_seconds ?? 600) / 60)} min</strong></p>
                 </div>
               </>
