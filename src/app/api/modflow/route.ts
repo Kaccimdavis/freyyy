@@ -21,6 +21,7 @@ export async function GET() {
       signalDiagnostics: snapshot.signal_diagnostics ?? null,
       patternDiagnostics: snapshot.pattern_diagnostics ?? null,
       profileDiagnostics: snapshot.profile_diagnostics ?? null,
+      locationMap: snapshot.location_map ?? null,
       marketDataClassification: snapshot.market_data_classification ?? null,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
