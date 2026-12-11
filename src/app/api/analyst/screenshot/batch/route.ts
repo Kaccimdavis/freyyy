@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
       flowEvents: eventSignals.map((signal) => ({
         time: signal.timestamp_ms,
         type: signal.signal_type,
-        side: signal.direction.toUpperCase(),
+        side: signal.direction === "buy" ? "BULLISH" : "BEARISH",
         price: signal.price_level,
         detail: typeof signal.details?.reason === "string" ? signal.details.reason : signal.signal_type,
       })),
