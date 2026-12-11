@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { LoaderCircle, RotateCcw, TrendingUp, TrendingDown, Minus, Activity } from "lucide-react";
 import { Button, ErrorBanner, SectionLabel } from "@/components/ui/primitives";
 
-const TIMEFRAMES = ["1d", "4h", "1h", "15m"] as const;
+const TIMEFRAMES = ["Location", "Formation", "Confirmation", "Risk gate"] as const;
 type Reading = {
   timeframe: string; bars: number; currentPrice: number; bias: string; structure: string;
   structureBias: string; delta: number | null; poc: number | null; vah: number | null; val: number | null;
@@ -86,7 +86,7 @@ export function ScreenshotAnalyzePanel() {
       <header className="space-y-1">
         <SectionLabel>FREYR · MARKET INTELLIGENCE</SectionLabel>
         <h1 className="text-xl font-bold tracking-tight text-ink">Chart Analysis</h1>
-        <p className="text-[12px] leading-relaxed text-ink-secondary">Freyr calculates structure, liquidity, volume and order flow directly from verified market data — no screenshots, AI interpretation or API credits.</p>
+        <p className="text-[12px] leading-relaxed text-ink-secondary">AK Gold · live ModFlow decision pipeline.</p>
       </header>
 
       <section className="freyr-panel space-y-4 p-4 sm:p-5">
@@ -104,7 +104,7 @@ export function ScreenshotAnalyzePanel() {
             <div className="mt-1 text-[9px] text-ink-secondary">Completed candles</div>
           </div>)}
         </div>
-        <p className="text-[10px] leading-relaxed text-ink-secondary">No screenshots required. Freyr retrieves verified XAUUSD candles and live order-book data, then calculates the four timeframes automatically.</p>
+        <p className="text-[10px] leading-relaxed text-ink-secondary">No screenshots required. AK Gold checks qualified profile levels, pattern formation, order-flow confirmation and the same risk gates used by live signal generation.</p>
         {error && <ErrorBanner message={error} />}
         <Button size="md" variant="primary" className="w-full" disabled={busy} onClick={() => void analyzeAll()}>
           {busy ? <><LoaderCircle size={15} className="animate-spin" /> Analyzing live market data…</> : "Analyze XAUUSD"}
@@ -113,7 +113,7 @@ export function ScreenshotAnalyzePanel() {
 
       <aside className="rounded-lg border border-outline bg-panel/60 p-3">
         <div className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">Analysis tip</div>
-        <p className="mt-1 text-[11px] leading-relaxed text-ink">Freyr reads 1D for the overall directional bias, 4H for major structure and liquidity, 1H for setup development, and 15M for entry confirmation. A trade is rejected if live order flow, Delta Flip, absorption, or risk geometry does not confirm.</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink">AK Gold first maps a qualified auction level, then waits for a valid pattern and same-direction order-flow confirmation. Its own risk, cooldown and active-trade gates decide whether an entry can proceed.</p>
       </aside>
 
       {analysis && result && <>
@@ -133,7 +133,7 @@ export function ScreenshotAnalyzePanel() {
         </section>
 
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
-          <div><SectionLabel>02 · Top-down timeframe</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Daily → 4H → 1H → 15M</h2></div>
+          <div><SectionLabel>02 · AK Gold decision path</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">Location → Formation → Confirmation → Risk</h2></div>
           <div className="space-y-2">
             {analysis.timeframeAnalysis.map((item, index) => {
               const bullish = item.bias.toUpperCase().includes("BULL");
@@ -152,9 +152,9 @@ export function ScreenshotAnalyzePanel() {
         <section className="freyr-panel space-y-3 p-4 sm:p-5">
           <div><SectionLabel>03 · Order-flow engine readings</SectionLabel><h2 className="mt-1 text-[14px] font-bold text-ink">ModFlow market evidence</h2></div>
           <div className="rounded-lg border border-outline bg-panel/50 p-3">
-            <div className="flex items-center gap-2"><Activity size={15} className="text-ink-secondary"/><span className="text-[11px] font-semibold text-ink">Strongest measured timeframe</span></div>
+            <div className="flex items-center gap-2"><Activity size={15} className="text-ink-secondary"/><span className="text-[11px] font-semibold text-ink">AK Gold engine context</span></div>
             <div className="mt-1 text-lg font-bold text-ink">{strongestFlow?.timeframe.toUpperCase() ?? "—"}</div>
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-secondary">Ranked by measured bid/ask pressure imbalance and delta. Relative strength only, not a standalone trade signal.</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-ink-secondary">The Analyze button reads the same live ModFlow engine state used by signal generation. No separate Freyr scoring is applied.</p>
           </div>
           <div className="space-y-2">
             {result.readings.map(reading => <div key={reading.timeframe} className="rounded-md border border-outline p-3">
@@ -166,7 +166,7 @@ export function ScreenshotAnalyzePanel() {
               </div>
               <div className="mt-2 flex flex-wrap justify-between gap-2 text-[9px] text-ink-secondary"><span>Bid pressure {reading.bidPressurePct == null ? "—" : `${reading.bidPressurePct.toFixed(1)}%`}</span><span>Ask pressure {reading.askPressurePct == null ? "—" : `${reading.askPressurePct.toFixed(1)}%`}</span></div>
               <div className="mt-2 flex flex-wrap gap-1.5 text-[8px] font-bold tracking-wide">
-                <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.hasAggressorVolume ? "AGGRESSOR TAPE VERIFIED" : "DELTA ESTIMATED"}</span>
+                <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.hasAggressorVolume ? "AGGRESSOR TAPE VERIFIED" : "ENGINE SNAPSHOT"}</span>
                 <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.flowEvents.some(event => event.type === "DELTA_FLIP" && event.side === analysis.verdict) ? "DELTA FLIP CONFIRMED" : "NO MATCHING DELTA FLIP"}</span>
                 <span className="rounded border border-outline px-2 py-1 text-ink-secondary">{reading.flowEvents.some(event => event.type === "ABSORPTION" && event.side === analysis.verdict) ? "ABSORPTION CONFIRMED" : "NO MATCHING ABSORPTION"}</span>
               </div>
