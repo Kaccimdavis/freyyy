@@ -42,6 +42,7 @@ export interface ModFlowSignalSnapshot {
   webhook_configured: boolean;
   observed_at: number;
   data_age_ms: number;
+  orderbook_fresh?: boolean;
   signals: ModFlowSignalEvent[];
   pending_events: ModFlowSignalEvent[];
   active_trade: Record<string, unknown> | null;
