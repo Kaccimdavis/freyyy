@@ -66,7 +66,7 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
   const [name, subtitle] = marketName(signal.symbol);
   const active = isOpenSignal(signal.status);
   const orderText = [signal.marketConditions, ...signal.confirmations].join(" ");
-  const stateLabel = signal.status === "PENDING" && /limit[\\s_-]?order/i.test(orderText)
+  const stateLabel = signal.status === "PENDING" && /limit[\s_-]?order/i.test(orderText)
     ? "Limit Order"
     : signal.status === "PENDING" ? "Pending" : active ? "Active" : statusLabel[signal.status] ?? signal.status;
   return <article className="freyr-panel space-y-3.5 p-3.5 sm:space-y-4 sm:p-5">
