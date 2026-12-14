@@ -305,8 +305,8 @@ export async function GET(req: NextRequest) {
               category: "SIGNAL",
               severity: "INFO",
               symbol: "XAUUSD",
-              title: `New XAUUSD ${direction.toLowerCase()} signal`,
-              message: "ModFlow generated a new gold signal. Open Signals to view its levels and evidence.",
+              title: "New live signal",
+              message: "Open the app for entry, Stop Loss, and Take Profit.",
             });
             return created;
           });
