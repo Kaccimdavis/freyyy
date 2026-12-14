@@ -14,7 +14,7 @@ Never ask for passwords, API keys, broker credentials, payment-card details, or 
 If a question is outside Freyr support, say briefly that you can only help with Freyr and basic platform questions.`;
 
 export async function POST(request: NextRequest) {
-  const key = process.env.OPENAI_API_KEY;
+  const key = process.env.GROQ_API_KEY;
   if (!key) return NextResponse.json({ error: "Freyr Support AI is not configured yet. Please use the support contact below." }, { status: 503 });
 
   let body: unknown;
@@ -38,11 +38,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: "llama-3.1-8b-instant",
         messages: [{ role: "system", content: SYSTEM_PROMPT }, ...safeMessages],
         temperature: 0.3,
         max_tokens: 350,
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error("Freyr Support AI provider error:", response.status, data?.error?.type ?? "unknown");
+      console.error("Freyr Support AI Groq provider error:", response.status, data?.error?.type ?? "unknown");
       return NextResponse.json({ error: "Support AI is temporarily unavailable. Please try again or use the support contact below." }, { status: 502 });
     }
     const answer = data?.choices?.[0]?.message?.content;
