@@ -206,7 +206,7 @@ export async function GET(req: NextRequest) {
                 }, JSON.stringify({
                   title: alert.title,
                   body: alert.message,
-                  tag: `freyr-alert-${alert.id}`,
+                  tag: alert.category === "SIGNAL" ? `freyr-signal-${alert.id}` : `freyr-alert-${alert.id}`,
                   url: "/#alerts",
                 }), { TTL: alert.category === "SIGNAL" ? 3 * 60 * 60 : 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
                 await db.update(pushDeliveries).set({ status: "SENT", sentAt: new Date(), lastError: null })
