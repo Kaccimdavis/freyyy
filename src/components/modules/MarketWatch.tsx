@@ -31,7 +31,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
   const lastGoldRevision = useRef(0);
   const startX = useRef<number | null>(null);
   const ignoreClick = useRef(false);
-  const { symbol, label } = MARKETS[position];
+  const { symbol } = MARKETS[position];
 
   useEffect(() => {
     if (symbol === "XAUUSD" && revision === 0) return;
@@ -92,35 +92,50 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
     }}
     onKeyDown={(event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    setPosition((index) => (index + (event.key === "ArrowRight" ? 1 : MARKETS.length - 1)) % MARKETS.length);
-  }}>
-    <button type="button" key={symbol} className="market-watch-slide block w-full touch-pan-y rounded-lg text-left" aria-label={`Open ${label} in Markets`}
-      onPointerDown={(event) => { startX.current = event.pointerType === "touch" ? event.clientX : null; ignoreClick.current = false; }}
-      onPointerUp={(event) => {
-        if (startX.current === null) return;
-        const shift = event.clientX - startX.current;
-        startX.current = null;
-        if (Math.abs(shift) < 33) return;
-        ignoreClick.current = true;
-        setPosition((index) => (index + (shift < 0 ? 1 : MARKETS.length - 1)) % MARKETS.length);
-      }}
-      onPointerCancel={() => { startX.current = null; }}
-      onClick={() => { if (!ignoreClick.current) onOpen(symbol); ignoreClick.current = false; }}>
-      <span className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold tracking-tight text-ink sm:text-[12px]">{label}</span>
-        <span className="flex items-center gap-1.5">
-          {quote ? <DataStatusBadge status={quote.status} /> : <span className="text-[10px] text-ink-secondary">Loading quote…</span>}
-          {change !== null && <span className={cn("rounded-full border px-2 py-[2px] text-[11px] font-semibold tabular-nums", rising ? "border-bull/30 bg-bull/8 text-bull" : "border-bear/30 bg-bear/8 text-bear")} title="24-hour change">{formatPct(change)}</span>}
-        </span>
-      </span>
-      <span className="mt-1 flex items-center justify-between gap-2">
-        <span className="whitespace-nowrap text-[clamp(16px,4vw,20px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(quote?.price, digits)}</span>
-        {points.length > 1 && <svg viewBox="0 0 121 39" className="freyr-sparkline h-4 w-[22%] max-w-20" role="img" aria-label={`Recent ${label} prices`}><polyline points={line} fill="none" stroke={rising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
-      </span>
-      <span className="mt-0 flex justify-between gap-2 text-[8px] tabular-nums text-ink-secondary sm:text-[9px]" aria-label="24-hour low and high"><span><span className="text-ink-tertiary">L</span> {formatPrice(quote?.low, digits)}</span><span><span className="text-ink-tertiary">H</span> {formatPrice(quote?.high, digits)}</span></span>
-    </button>
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      setPosition((index) => (index + (event.key === "ArrowRight" ? 1 : MARKETS.length - 1)) % MARKETS.length);
+    }}>
+    <div className="flex w-full transition-transform duration-[450ms] ease-in-out motion-reduce:transition-none"
+      style={{ width: `${MARKETS.length * 100}%`, transform: `translateX(-${position * (100 / MARKETS.length)}%)` }}>
+      {MARKETS.map((market) => {
+        const item = readings[market.symbol] ?? (market.symbol === "XAUUSD" ? gold : undefined);
+        const itemPoints = item?.points.filter(Number.isFinite) ?? [];
+        const itemLow = itemPoints.length ? Math.min(...itemPoints) : 0;
+        const itemHigh = itemPoints.length ? Math.max(...itemPoints) : 0;
+        const itemChange = item?.changePct ?? null;
+        const itemRising = itemChange === null ? (itemPoints.at(-1) ?? 0) >= (itemPoints[0] ?? 0) : itemChange >= 0;
+        const itemLine = itemPoints.map((value, index) => `${(3 + index * 115 / Math.max(1, itemPoints.length - 1)).toFixed(1)},${itemHigh === itemLow ? 18 : (35 - (value - itemLow) / (itemHigh - itemLow) * 30).toFixed(1)}`).join(" ");
+        const itemDigits = Math.min(5, Math.max(2, item?.decimals ?? 2));
+        return <div key={market.symbol} className="min-w-0 flex-none" style={{ width: `${100 / MARKETS.length}%` }}>
+          <button type="button" className="block w-full touch-pan-y rounded-lg text-left" aria-label={`Open ${market.label} in Markets`}
+            onPointerDown={(event) => { startX.current = event.pointerType === "touch" ? event.clientX : null; ignoreClick.current = false; }}
+            onPointerUp={(event) => {
+              if (startX.current === null) return;
+              const shift = event.clientX - startX.current;
+              startX.current = null;
+              if (Math.abs(shift) < 33) return;
+              ignoreClick.current = true;
+              setPosition((index) => (index + (shift < 0 ? 1 : MARKETS.length - 1)) % MARKETS.length);
+            }}
+            onPointerCancel={() => { startX.current = null; }}
+            onClick={() => { if (!ignoreClick.current) onOpen(market.symbol); ignoreClick.current = false; }}>
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold tracking-tight text-ink sm:text-[12px]">{market.label}</span>
+              <span className="flex items-center gap-1.5">
+                {item ? <DataStatusBadge status={item.status} /> : <span className="text-[10px] text-ink-secondary">Loading quote…</span>}
+                {itemChange !== null && <span className={cn("rounded-full border px-2 py-[2px] text-[11px] font-semibold tabular-nums", itemRising ? "border-bull/30 bg-bull/8 text-bull" : "border-bear/30 bg-bear/8 text-bear")} title="24-hour change">{formatPct(itemChange)}</span>}
+              </span>
+            </span>
+            <span className="mt-1 flex items-center justify-between gap-2">
+              <span className="whitespace-nowrap text-[clamp(16px,4vw,20px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(item?.price, itemDigits)}</span>
+              {itemPoints.length > 1 && <svg viewBox="0 0 121 39" className="freyr-sparkline h-4 w-[22%] max-w-20" role="img" aria-label={`Recent ${market.label} prices`}><polyline points={itemLine} fill="none" stroke={itemRising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
+            </span>
+            <span className="mt-0 flex justify-between gap-2 text-[8px] tabular-nums text-ink-secondary sm:text-[9px]" aria-label="24-hour low and high"><span><span className="text-ink-tertiary">L</span> {formatPrice(item?.low, itemDigits)}</span><span><span className="text-ink-tertiary">H</span> {formatPrice(item?.high, itemDigits)}</span></span>
+          </button>
+        </div>;
+      })}
+    </div>
     <div className="mt-0 flex h-2 items-center justify-center" aria-label="Preview a market">
       {MARKETS.map((market, index) => <button type="button" key={market.symbol} aria-label={`Preview ${market.label}`} aria-pressed={position === index} onClick={() => setPosition(index)} className="grid h-2 w-5 place-items-center rounded-md">
         <span className={cn("h-[3px] rounded-full", position === index ? "w-3 freyr-selection-dot" : "w-[3px] bg-outline")} />
