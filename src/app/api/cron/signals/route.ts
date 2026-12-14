@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, users } from "@/db/schema";
@@ -140,6 +140,32 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   return updated;
 }
 
+async function expirePendingSignals(userId: number, now: Date) {
+  const expiryCutoff = new Date(now.getTime() - 3 * 60 * 60_000);
+  await db.transaction(async (tx) => {
+    const expired = await tx.update(signals).set({
+      status: "EXPIRED",
+      closedAt: now,
+    }).where(and(
+      eq(signals.userId, userId),
+      eq(signals.symbol, "XAUUSD"),
+      eq(signals.strategyName, "ModFlow Order Flow"),
+      eq(signals.status, "PENDING"),
+      lt(signals.publishedAt, expiryCutoff),
+    )).returning({ id: signals.id });
+
+    if (expired.length) {
+      await tx.insert(signalEvents).values(expired.map((row) => ({
+        signalId: row.id,
+        eventType: "EXPIRED",
+        previousStatus: "PENDING",
+        newStatus: "EXPIRED",
+        note: "Signal expired because ModFlow did not confirm an active entry within 3 hours. The signal remains in history.",
+      })));
+    }
+  });
+}
+
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
@@ -222,7 +248,7 @@ export async function GET(req: NextRequest) {
     const isFreshEvent = (event: (typeof allEvents)[number]) =>
       Number.isFinite(event.timestamp_ms) &&
       event.timestamp_ms <= now.getTime() + 30_000 &&
-      now.getTime() - event.timestamp_ms <= 10 * 60_000;
+      now.getTime() - event.timestamp_ms <= 3 * 60 * 60_000;
     const freshEvents = allEvents
       .filter((event) => event.action === "enter")
       .filter(isFreshEvent)
@@ -320,6 +346,7 @@ export async function GET(req: NextRequest) {
           }
         }
         await syncModFlowLifecycle(user.id, snapshot);
+        await expirePendingSignals(user.id, now);
       } catch (error) {
         console.error("ModFlow signal delivery failed for user", user.id, error);
         countReason(rejected, "USER_DELIVERY_ERROR");
