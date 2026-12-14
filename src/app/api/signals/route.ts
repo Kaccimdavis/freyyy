@@ -44,7 +44,7 @@ export async function GET() {
         const quote = !isExampleSignal(row) && isOpenSignal(row.status) ? quotes.get(row.symbol) : undefined;
         return {
           ...published,
-          expiresAt: null,
+          expiresAt: row.status === "PENDING" ? new Date(row.publishedAt.getTime() + 3 * 60 * 60_000).toISOString() : null,
           immutableLocked: true,
           example: isExampleSignal(row),
           managedBy: isExampleSignal(row) ? "EXAMPLE" : row.strategyName === "ModFlow Order Flow" ? "MODFLOW" : "LEGACY_FREYR",
