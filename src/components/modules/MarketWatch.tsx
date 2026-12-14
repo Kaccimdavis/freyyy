@@ -71,7 +71,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
     const timer = window.setInterval(() => {
       if (document.hidden) return;
       setPosition((index) => (index + 1) % MARKETS.length);
-    }, 2_000);
+    }, 4_000);
     return () => window.clearInterval(timer);
   }, [paused]);
 
@@ -84,7 +84,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
   const line = points.map((value, index) => `${(3 + index * 115 / Math.max(1, points.length - 1)).toFixed(1)},${high === low ? 18 : (35 - (value - low) / (high - low) * 30).toFixed(1)}`).join(" ");
   const digits = Math.min(5, Math.max(2, quote?.decimals ?? 2));
 
-  return <section className="freyr-panel px-2.5 py-1.5 sm:px-3 sm:py-2" aria-label="Market watch" aria-roledescription="carousel"
+  return <section className="freyr-panel overflow-hidden px-2.5 py-1.5 sm:px-3 sm:py-2" aria-label="Market watch" aria-roledescription="carousel"
     onMouseEnter={() => setPaused(true)}
     onMouseLeave={() => setPaused(false)}
     onFocusCapture={() => setPaused(true)}
