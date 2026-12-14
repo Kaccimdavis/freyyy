@@ -220,7 +220,7 @@ export function Chip({
 }
 
 export function formatDataStatus(status: string) {
-  const labels: Record<string, string> = { LIVE: "Synced", CACHED: "Cached", DELAYED: "Delayed", UNAVAILABLE: "Unavailable", SIMULATED: "Simulated", MANUAL: "Manual", HISTORICAL: "Historical" };
+  const labels: Record<string, string> = { LIVE: "Live", CACHED: "Cached", DELAYED: "Delayed", UNAVAILABLE: "Unavailable", SIMULATED: "Simulated", MANUAL: "Manual", HISTORICAL: "Historical" };
   return labels[status?.toUpperCase()] ?? "Unavailable";
 }
 
@@ -231,7 +231,7 @@ export function cleanCopy(text: string) {
 export function DataStatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {
   const upper = status.toUpperCase();
   const map: Record<string, { dot: string; text: string; bg: string; textLabel: string }> = {
-    LIVE: { dot: "bg-bull freyr-status-dot", text: "text-bull", bg: "bg-elevated border-outline", textLabel: "Synced" },
+    LIVE: { dot: "bg-bull freyr-status-dot", text: "text-bull", bg: "bg-elevated border-outline", textLabel: "Live" },
     DELAYED: { dot: "bg-ink-tertiary", text: "text-ink-secondary", bg: "bg-elevated border-outline", textLabel: "Delayed" },
     CACHED: { dot: "bg-ink-tertiary", text: "text-ink-secondary", bg: "bg-elevated border-outline", textLabel: "Cached" },
     SIMULATED: { dot: "bg-ink-tertiary", text: "text-ink-secondary", bg: "bg-elevated border-outline", textLabel: "Simulated" },
