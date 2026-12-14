@@ -27,6 +27,8 @@ const MARKET_META: Record<string, [string, string, number]> = {
   US500: ["US500", "S&P 500", 2], NAS100: ["NAS100", "Nasdaq 100", 2], US30: ["US30", "Dow Jones", 2], DXY: ["DXY", "US dollar index", 3],
 };
 const marketName = (symbol: string) => MARKET_META[symbol] ?? ([symbol, "", 2] as const);
+// Win-rate baseline reset on 14 Dec 2026 at 10:28 Kampala time.
+const SIGNAL_WIN_RATE_RESET_AT = Date.parse("2026-12-14T07:28:00.000Z");
 const compactPips = (value: number) => `${value > 0 ? "+" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}`;
 function SummaryStat({ label, value, tone = "neutral" }: { label: string; value: ReactNode; tone?: "neutral" | "bull" | "bear" | "accent" }) {
   const color = tone === "bull" ? "text-bull" : tone === "bear" ? "text-bear" : "text-ink";
@@ -63,7 +65,10 @@ function PriceLevels({ signal }: { signal: Signal }) {
 function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: () => void; timezone: string }) {
   const [name, subtitle] = marketName(signal.symbol);
   const active = isOpenSignal(signal.status);
-  const [heading, coaching] = insight(signal);
+  const orderText = [signal.marketConditions, ...signal.confirmations].join(" ");
+  const stateLabel = signal.status === "PENDING" && /limit[\\s_-]?order/i.test(orderText)
+    ? "Limit Order"
+    : signal.status === "PENDING" ? "Pending" : active ? "Active" : statusLabel[signal.status] ?? signal.status;
   return <article className="freyr-panel space-y-3.5 p-3.5 sm:space-y-4 sm:p-5">
     <div className="flex items-start justify-between gap-2.5">
       <div>
@@ -75,13 +80,11 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
     </div>
     <PriceLevels signal={signal} />
     <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-secondary">
-      <span>Risk : reward <strong className="ml-1 font-medium tabular-nums text-ink">1:{signal.riskReward}</strong></span>
-      <SignalStatusBadge status={signal.status} />
+      <span>Risk : reward <strong className="ml-1 font-medium tabular-nums text-ink">1:{Number(signal.riskReward).toFixed(2)}</strong></span>
+      <span className="inline-flex items-center rounded-full border border-ink/[0.12] bg-elevated px-2.5 py-1 text-[11px] font-semibold text-ink">{stateLabel}</span>
     </div>
-    {active && signal.managedBy === "MODFLOW" && <div className="rounded-lg bg-inset px-3 py-2 text-[11px] text-ink-secondary">Trade monitoring and protective-level management are handled by ModFlow.</div>}
-    {active && signal.managedBy === "LEGACY_FREYR" && <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-ink-secondary">This legacy signal is no longer monitored or managed. Verify any related open position independently.</div>}
     <div className="freyr-inset px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary sm:px-3.5 sm:py-3">
-      <p><strong className="font-semibold text-ink">Posted {formatTimeAgo(signal.publishedAt).toLowerCase()}.</strong> {heading}. {coaching}</p>
+      <p><strong className="font-semibold text-ink">Posted {formatTimeAgo(signal.publishedAt).toLowerCase()}.</strong></p>
       <div className="mt-0.5 flex min-h-8 flex-wrap items-center justify-between gap-1.5 text-[11px]">
         <time dateTime={signal.publishedAt}>{formatDateTime(signal.publishedAt, timezone, { short: true })}</time>
         <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-md pl-2 font-semibold text-ink-secondary hover:underline" onClick={onOpen}>Details <ArrowUpRight size={12} aria-hidden="true" /></button>
@@ -149,7 +152,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
       return parts.find((part) => part.type === "year")?.value + "-" + parts.find((part) => part.type === "month")?.value;
     };
     const currentMonth = monthKey(now);
-    const completed = data.signals.filter((signal) => !signal.example && signal.closedAt && monthKey(signal.closedAt) === currentMonth && (["TP_HIT", "TP2_REACHED"].includes(signal.status) || signal.status === "SL_HIT"));
+    const completed = data.signals.filter((signal) => !signal.example && signal.managedBy === "MODFLOW" && signal.closedAt && new Date(signal.closedAt).getTime() >= SIGNAL_WIN_RATE_RESET_AT && monthKey(signal.closedAt) === currentMonth && (["TP_HIT", "TP2_REACHED"].includes(signal.status) || signal.status === "SL_HIT"));
     const wins = completed.filter((signal) => ["TP_HIT", "TP2_REACHED"].includes(signal.status)).length;
     return completed.length ? Math.round((wins / completed.length) * 1000) / 10 : null;
   }, [data, now, timezone]);
