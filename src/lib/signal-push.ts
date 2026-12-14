@@ -3,7 +3,7 @@ import webpush from "web-push";
 import { db } from "@/db";
 import { alerts, pushDeliveries, pushSubscriptions, users } from "@/db/schema";
 
-const SIGNAL_ALERT_TTL_MS = 3 * 60 * 60 * 1000;
+const SIGNAL_ALERT_TTL_MS = 10 * 60 * 1000;
 
 export async function deliverPendingSignalPushes(userId: number): Promise<{ sent: number; failed: number }> {
   let sent = 0;
@@ -22,7 +22,7 @@ export async function deliverPendingSignalPushes(userId: number): Promise<{ sent
     const now = Date.now();
     const activeSince = new Date(now - SIGNAL_ALERT_TTL_MS);
 
-    // Signal alerts are only actionable while the published signal is within its three-hour tracking window.
+    // Signal alerts are only actionable while the published signal is within its ten-minute notification window.
     await db.update(alerts).set({ pushSentAt: new Date(now) }).where(and(
       eq(alerts.userId, userId),
       eq(alerts.category, "SIGNAL"),
