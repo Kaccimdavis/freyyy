@@ -376,3 +376,13 @@ input[type="range"].freyr-range, input[type="checkbox"] { accent-color: var(--fr
 @media (prefers-reduced-motion: reduce) {
   .market-watch-slide { animation: none !important; }
 }
+
+/* Live market carousel: each new pair enters from the right. */
+@keyframes freyr-market-slide-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.market-watch-slide { animation: freyr-market-slide-in .42s cubic-bezier(.22, .8, .28, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .market-watch-slide { animation: none; }
+}
