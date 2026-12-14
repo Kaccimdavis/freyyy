@@ -142,7 +142,13 @@ export async function GET(req: NextRequest) {
             db.select().from(alerts).where(and(
               eq(alerts.userId, user.id),
               isNull(alerts.pushSentAt),
-              gte(alerts.createdAt, new Date(now - 10 * 60_000)),
+              or(
+                gte(alerts.createdAt, new Date(now - 10 * 60_000)),
+                and(
+                  eq(alerts.category, "SIGNAL"),
+                  gte(alerts.createdAt, new Date(now - 3 * 60 * 60_000)),
+                ),
+              ),
             )),
           ]);
 
@@ -202,7 +208,7 @@ export async function GET(req: NextRequest) {
                   body: alert.message,
                   tag: `freyr-alert-${alert.id}`,
                   url: "/#alerts",
-                }), { TTL: 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
+                }), { TTL: alert.category === "SIGNAL" ? 3 * 60 * 60 : 300, urgency: alert.severity === "CRITICAL" ? "high" : "normal" });
                 await db.update(pushDeliveries).set({ status: "SENT", sentAt: new Date(), lastError: null })
                   .where(and(eq(pushDeliveries.alertId, alert.id), eq(pushDeliveries.endpoint, subscription.endpoint)));
                 sentPush++;
