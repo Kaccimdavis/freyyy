@@ -40,16 +40,6 @@ function SummaryStat({ label, value, tone = "neutral" }: { label: string; value:
   </div>;
 }
 
-function insight(signal: Signal) {
-  if (signal.status === "EXPIRED") return ["Expired", "ModFlow marked this signal as expired."];
-  if (signal.status === "INVALIDATED") return ["Invalidated", "ModFlow invalidated this setup."];
-  if (signal.status === "SL_HIT") return ["Stop loss reached", "ModFlow recorded the stop outcome."];
-  if (isTargetHit(signal.status)) return ["Take profit reached", "ModFlow recorded the target outcome."];
-  if (signal.status === "CLOSED") return ["Trade closed", "ModFlow has closed and completed management of this trade."];
-  if (signal.status === "PENDING") return ["Waiting for ModFlow entry", "ModFlow is monitoring the published setup."];
-  return ["ModFlow managing trade", "ModFlow controls the active trade lifecycle and all protective-level changes."];
-}
-
 function PriceLevels({ signal }: { signal: Signal }) {
   const precision = signal.symbol === "XAUUSD" ? 0 : marketName(signal.symbol)[2];
   return <dl className="grid grid-cols-3 gap-2.5">
