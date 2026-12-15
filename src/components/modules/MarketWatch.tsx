@@ -96,9 +96,9 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
       event.preventDefault();
       setPosition((index) => (index + (event.key === "ArrowRight" ? 1 : MARKETS.length - 1)) % MARKETS.length);
     }}>
-    <div className="flex w-full transition-transform duration-[450ms] ease-in-out motion-reduce:transition-none"
-      style={{ width: `${MARKETS.length * 100}%`, transform: `translateX(-${position * (100 / MARKETS.length)}%)` }}>
-      {MARKETS.map((market) => {
+    <style>{`@keyframes market-pair-drop { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: translateY(0); } } @media (prefers-reduced-motion: reduce) { .market-pair-drop { animation: none !important; } }`}</style>
+    <div className="w-full">
+      {MARKETS.filter((_, index) => index === position).map((market) => {
         const item = readings[market.symbol] ?? (market.symbol === "XAUUSD" ? gold : undefined);
         const itemPoints = item?.points.filter(Number.isFinite) ?? [];
         const itemLow = itemPoints.length ? Math.min(...itemPoints) : 0;
@@ -107,7 +107,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
         const itemRising = itemChange === null ? (itemPoints.at(-1) ?? 0) >= (itemPoints[0] ?? 0) : itemChange >= 0;
         const itemLine = itemPoints.map((value, index) => `${(3 + index * 115 / Math.max(1, itemPoints.length - 1)).toFixed(1)},${itemHigh === itemLow ? 18 : (35 - (value - itemLow) / (itemHigh - itemLow) * 30).toFixed(1)}`).join(" ");
         const itemDigits = Math.min(5, Math.max(2, item?.decimals ?? 2));
-        return <div key={market.symbol} className="min-w-0 flex-none" style={{ width: `${100 / MARKETS.length}%` }}>
+        return <div key={market.symbol} className="market-pair-drop min-w-0 w-full" style={{ animation: "market-pair-drop 450ms cubic-bezier(0.16, 1, 0.3, 1)" }}>
           <button type="button" className="block w-full touch-pan-y rounded-lg text-left" aria-label={`Open ${market.label} in Markets`}
             onPointerDown={(event) => { startX.current = event.pointerType === "touch" ? event.clientX : null; ignoreClick.current = false; }}
             onPointerUp={(event) => {
