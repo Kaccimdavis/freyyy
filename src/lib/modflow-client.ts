@@ -44,7 +44,6 @@ export interface ModFlowSignalSnapshot {
   data_age_ms: number;
   signals: ModFlowSignalEvent[];
   pending_events: ModFlowSignalEvent[];
-  alerts?: ModFlowSignalEvent[];
   active_trade: Record<string, unknown> | null;
   generated_at: number;
 }
@@ -110,11 +109,7 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
     throw new Error("ModFlow response failed identity or market-data freshness validation");
   }
 
-  if (data.alerts !== undefined && !Array.isArray(data.alerts)) {
-    throw new Error("ModFlow returned a malformed alerts collection");
-  }
-
-  for (const item of [...data.signals, ...data.pending_events, ...((data.alerts as unknown[] | undefined) ?? [])]) {
+  for (const item of [...data.signals, ...data.pending_events]) {
     if (!item || typeof item !== "object") throw new Error("ModFlow returned a malformed signal");
     const event = item as Record<string, unknown>;
     if ((event.event_id !== undefined && (typeof event.event_id !== "string" || !/^[a-f0-9]{64}$/.test(event.event_id))) ||
