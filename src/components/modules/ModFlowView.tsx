@@ -26,6 +26,7 @@ type ModFlowSnapshot = {
   dataAgeMs: number;
   activeTrade: Record<string, unknown> | null;
   signals: ModFlowEvent[];
+  alerts: ModFlowEvent[];
 };
 
 export function ModFlowView({ timezone }: { timezone: string }) {
@@ -102,6 +103,26 @@ export function ModFlowView({ timezone }: { timezone: string }) {
                 ].map(([label, value]) => <div key={label}><div className="text-[10px] text-ink-tertiary">{label}</div><div className="mt-1 text-sm font-mono text-ink">{value}</div></div>)}
               </div>
             ) : <p className="text-sm text-ink-secondary">No active ModFlow trade. The engine continues scanning for qualified setups.</p>}
+          </Panel>
+
+          <Panel>
+            <h3 className="mb-1 text-sm font-semibold text-ink">Market alerts · not trade signals</h3>
+            <p className="mb-3 text-[11px] text-ink-tertiary">Informational order-flow events. These never publish, activate, or close a trade.</p>
+            {data.alerts?.length ? (
+              <div className="space-y-2">
+                {[...data.alerts].reverse().slice(0, 8).map((event, index) => (
+                  <div key={`alert-${event.timestamp_ms}-${event.action}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-inset p-3">
+                    <div>
+                      <div className="text-xs font-semibold text-ink">{event.action.replaceAll("_", " ").toUpperCase()} · {event.direction.toUpperCase()}</div>
+                      <div className="mt-1 text-[11px] text-ink-secondary">{event.notes}</div>
+                    </div>
+                    <div className="text-right font-mono text-[11px] text-ink-secondary">
+                      <div>{new Date(event.timestamp_ms).toLocaleTimeString("en-GB", { timeZone: timezone })}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-sm text-ink-secondary">No recent informational alerts.</p>}
           </Panel>
 
           <Panel>
