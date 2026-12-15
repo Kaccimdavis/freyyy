@@ -120,18 +120,21 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
             }}
             onPointerCancel={() => { startX.current = null; }}
             onClick={() => { if (!ignoreClick.current) onOpen(market.symbol); ignoreClick.current = false; }}>
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold tracking-tight text-ink sm:text-[12px]">{market.label}</span>
-              <span className="flex items-center gap-1.5">
-                {item ? <DataStatusBadge status={item.status} /> : <span className="text-[10px] text-ink-secondary">Loading quote…</span>}
-                {itemChange !== null && <span className={cn("rounded-full border px-2 py-[2px] text-[11px] font-semibold tabular-nums", itemRising ? "border-bull/30 bg-bull/8 text-bull" : "border-bear/30 bg-bear/8 text-bear")} title="24-hour change">{formatPct(itemChange)}</span>}
+            <span className="flex min-w-0 items-center justify-between gap-1.5">
+              <span className="shrink-0 text-[10px] font-bold tracking-tight text-ink sm:text-[12px]">{market.label}</span>
+              <span className="flex min-w-0 items-center justify-end gap-1">
+                {item ? <span className="shrink-0 scale-[0.9] origin-right"><DataStatusBadge status={item.status} /></span> : <span className="truncate text-[9px] text-ink-secondary">Loading…</span>}
+                {itemChange !== null && <span className={cn("shrink-0 rounded-full border px-1.5 py-px text-[9px] font-semibold tabular-nums sm:text-[10px]", itemRising ? "border-bull/30 bg-bull/8 text-bull" : "border-bear/30 bg-bear/8 text-bear")} title="24-hour change">{formatPct(itemChange)}</span>}
               </span>
             </span>
-            <span className="mt-1 flex items-center justify-between gap-2">
-              <span className="whitespace-nowrap text-[clamp(16px,4vw,20px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(item?.price, itemDigits)}</span>
-              {itemPoints.length > 1 && <svg viewBox="0 0 121 39" className="freyr-sparkline h-4 w-[22%] max-w-20" role="img" aria-label={`Recent ${market.label} prices`}><polyline points={itemLine} fill="none" stroke={itemRising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
+            <span className="mt-1 flex min-w-0 items-center justify-between gap-1.5">
+              <span className="min-w-0 truncate text-[clamp(14px,3.6vw,18px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(item?.price, itemDigits)}</span>
+              {itemPoints.length > 1 && <svg viewBox="0 0 121 39" className="freyr-sparkline h-3.5 w-[20%] max-w-16 shrink-0" role="img" aria-label={`Recent ${market.label} prices`}><polyline points={itemLine} fill="none" stroke={itemRising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
             </span>
-            <span className="mt-0 flex justify-between gap-2 text-[8px] tabular-nums text-ink-secondary sm:text-[9px]" aria-label="24-hour low and high"><span><span className="text-ink-tertiary">L</span> {formatPrice(item?.low, itemDigits)}</span><span><span className="text-ink-tertiary">H</span> {formatPrice(item?.high, itemDigits)}</span></span>
+            <span className="mt-0 grid grid-cols-2 gap-x-2 text-[7px] tabular-nums text-ink-secondary sm:text-[9px]" aria-label="24-hour low and high">
+              <span className="min-w-0 truncate"><span className="text-ink-tertiary">L</span> {formatPrice(item?.low, itemDigits)}</span>
+              <span className="min-w-0 truncate text-right"><span className="text-ink-tertiary">H</span> {formatPrice(item?.high, itemDigits)}</span>
+            </span>
           </button>
         </div>;
       })}
