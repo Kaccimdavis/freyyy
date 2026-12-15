@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { deliverPendingSignalPushes } from "@/lib/signal-push";
 import { db, pool } from "@/db";
 import { alerts, signalEvents, signals, users } from "@/db/schema";
@@ -26,6 +26,30 @@ function countReason(rejected: Record<string, number>, reason: string) {
 
 
 async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType<typeof fetchModFlowSignals>>) {
+  // A published setup that never receives ModFlow entry confirmation expires after 3 hours.
+  // Once ACTIVE, it is never time-expired: only a price-confirmed TP or SL can close it.
+  const pendingExpiry = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const expiredPending = await db.update(signals).set({
+    status: "EXPIRED",
+    closedAt: new Date(),
+  }).where(and(
+    eq(signals.userId, userId),
+    eq(signals.symbol, "XAUUSD"),
+    eq(signals.strategyName, "ModFlow Orderflow"),
+    eq(signals.status, "PENDING"),
+    lt(signals.publishedAt, pendingExpiry),
+  )).returning({ id: signals.id });
+
+  for (const expired of expiredPending) {
+    await db.insert(signalEvents).values({
+      signalId: expired.id,
+      eventType: "EXPIRED",
+      previousStatus: "PENDING",
+      newStatus: "EXPIRED",
+      note: "No ModFlow entry confirmation arrived within 3 hours. Signal retained in history.",
+    });
+  }
+
   const candidates = await db.select().from(signals).where(and(
     eq(signals.userId, userId),
     eq(signals.symbol, "XAUUSD"),
