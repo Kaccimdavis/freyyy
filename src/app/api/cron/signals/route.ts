@@ -71,16 +71,36 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         status: targetStatus,
         closedAt: ["CLOSED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
       }).where(eq(signals.id, matched.id));
+      const lifecycleEventType = targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED";
+      const lifecycleNote = targetStatus === "CLOSED"
+        ? ("ModFlow closed the trade. " + String(trade?.notes ?? "")).trim()
+        : targetStatus === "TP_HIT"
+          ? "ModFlow confirmed that Take Profit was hit."
+          : targetStatus === "SL_HIT"
+            ? "ModFlow confirmed that Stop Loss was hit."
+            : "ModFlow confirmed the entry and now owns all trade management.";
       await tx.insert(signalEvents).values({
         signalId: matched.id,
-        eventType: targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
+        eventType: lifecycleEventType,
         previousStatus: current.status,
         newStatus: targetStatus,
-        observedPrice: Number(trade?.entry_price) || null,
-        note: targetStatus === "CLOSED"
-          ? ("ModFlow closed the trade. " + String(trade?.notes ?? "")).trim()
-          : "ModFlow confirmed the entry and now owns all trade management.",
+        observedPrice: Number(trade?.exit_price ?? trade?.entry_price) || null,
+        note: lifecycleNote,
       });
+      if (targetStatus === "TP_HIT" || targetStatus === "SL_HIT") {
+        const [owner] = await tx.select({ prefs: users.notificationPrefs })
+          .from(users).where(eq(users.id, userId)).limit(1);
+        if (owner?.prefs.slTpHits) {
+          await tx.insert(alerts).values({
+            userId,
+            category: "SL_TP",
+            severity: targetStatus === "SL_HIT" ? "WARNING" : "INFO",
+            symbol: "XAUUSD",
+            title: targetStatus === "TP_HIT" ? "Take Profit hit" : "Stop Loss hit",
+            message: lifecycleNote,
+          });
+        }
+      }
     });
     statusById.set(matched.id, targetStatus);
     updated++;
@@ -121,15 +141,19 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         (String(event.notes).startsWith("STOP_LOSS_HIT") ||
          String(event.notes).startsWith("TAKE_PROFIT_HIT") ||
          String(event.notes).startsWith("MANAGED_STOP_HIT"));
+      const alreadyResolvedByTradePhase = hardLevelExit &&
+        ["TP_HIT", "SL_HIT"].includes(statusById.get(matched.id) ?? "");
       const category = event.action === "milestone" ? "MILESTONE" :
         event.action === "exit_warning" || (event.action === "exit" && !hardLevelExit) ? "INVALIDATION" : "SL_TP";
       const enabled = category === "INVALIDATION" ? owner?.prefs.invalidations : owner?.prefs.slTpHits;
-      if (enabled) await tx.insert(alerts).values({
+      if (enabled && !alreadyResolvedByTradePhase) await tx.insert(alerts).values({
         userId,
         category,
         severity: event.action === "exit_warning" || String(event.notes).startsWith("STOP_LOSS_HIT") ? "WARNING" : "INFO",
         symbol: "XAUUSD",
-        title: "ModFlow · " + event.action.replaceAll("_", " "),
+        title: hardLevelExit
+          ? String(event.notes).startsWith("TAKE_PROFIT_HIT") ? "Take Profit hit" : "Stop Loss hit"
+          : "ModFlow · " + event.action.replaceAll("_", " "),
         message: note,
       });
     });
