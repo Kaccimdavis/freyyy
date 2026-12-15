@@ -57,7 +57,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     const tradeNote = String(eventNote ?? trade?.notes ?? "");
     const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
       ? "TP_HIT"
-      : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
+      : phase === "closed" && (tradeNote.startsWith("STOP_LOSS_HIT") || tradeNote.startsWith("MANAGED_STOP_HIT"))
         ? "SL_HIT"
         : phase === "expired" || tradeNote.startsWith("EXPIRED") || tradeNote.startsWith("PENDING_EXPIRED")
           ? "EXPIRED"
