@@ -29,7 +29,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   const candidates = await db.select().from(signals).where(and(
     eq(signals.userId, userId),
     eq(signals.symbol, "XAUUSD"),
-    eq(signals.strategyName, "ModFlow Order Flow"),
+    inArray(signals.strategyName, ["ModFlow Order Flow", "ModFlow Orderflow"]),
     inArray(signals.status, ["PENDING", "ACTIVE"]),
   )).orderBy(signals.publishedAt);
   if (!candidates.length) return 0;
@@ -60,9 +60,11 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     // never cancel or remove a published signal.
     const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
       ? "TP_HIT"
-      : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
+      : phase === "closed" && (tradeNote.startsWith("STOP_LOSS_HIT") || tradeNote.startsWith("MANAGED_STOP_HIT"))
         ? "SL_HIT"
-        : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+        : phase === "expired" || tradeNote.startsWith("EXPIRED") || tradeNote.startsWith("PENDING_EXPIRED")
+          ? "EXPIRED"
+          : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
     if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
 
     await db.transaction(async (tx) => {
@@ -73,14 +75,16 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       if (["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(current.status)) return;
       await tx.update(signals).set({
         status: targetStatus,
-        closedAt: ["TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
+        closedAt: ["EXPIRED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
       }).where(eq(signals.id, matched.id));
-      const lifecycleEventType = targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : "MODFLOW_ENTRY_CONFIRMED";
-      const lifecycleNote = targetStatus === "TP_HIT"
-        ? "ModFlow confirmed that Take Profit was hit."
-        : targetStatus === "SL_HIT"
-          ? "ModFlow confirmed that Stop Loss was hit."
-          : "ModFlow confirmed the entry and now owns all trade management.";
+      const lifecycleEventType = targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "EXPIRED" ? "MODFLOW_EXPIRED" : "MODFLOW_ENTRY_CONFIRMED";
+      const lifecycleNote = targetStatus === "EXPIRED"
+        ? "ModFlow explicitly expired this published setup."
+        : targetStatus === "TP_HIT"
+          ? "ModFlow confirmed that Take Profit was hit."
+          : targetStatus === "SL_HIT"
+            ? "ModFlow confirmed that Stop Loss was hit."
+            : "ModFlow confirmed the entry and now owns all trade management.";
       await tx.insert(signalEvents).values({
         signalId: matched.id,
         eventType: lifecycleEventType,
@@ -175,7 +179,7 @@ async function expirePendingSignals(userId: number, now: Date) {
     }).where(and(
       eq(signals.userId, userId),
       eq(signals.symbol, "XAUUSD"),
-      eq(signals.strategyName, "ModFlow Order Flow"),
+      inArray(signals.strategyName, ["ModFlow Order Flow", "ModFlow Orderflow"]),
       eq(signals.status, "PENDING"),
       lt(signals.publishedAt, expiryCutoff),
     )).returning({ id: signals.id });
@@ -274,7 +278,7 @@ export async function GET(req: NextRequest) {
     const isFreshEvent = (event: (typeof allEvents)[number]) =>
       Number.isFinite(event.timestamp_ms) &&
       event.timestamp_ms <= now.getTime() + 30_000 &&
-      now.getTime() - event.timestamp_ms <= 3 * 60 * 60_000;
+      now.getTime() - event.timestamp_ms <= 10 * 60_000;
     const freshEvents = allEvents
       .filter((event) => event.action === "enter")
       .filter(isFreshEvent)
@@ -302,9 +306,16 @@ export async function GET(req: NextRequest) {
 
           // Integrity checks only. Trade direction, levels, confidence, risk/reward and
           // approval are calculated by ModFlow; Freyr does not recalculate or override them.
+          const validPriceGeometry = direction === "BUY"
+            ? stopLoss < entryPrice && entryPrice < takeProfit
+            : direction === "SELL"
+              ? takeProfit < entryPrice && entryPrice < stopLoss
+              : false;
+          const evidenceMatchesDirection = event.signals.length > 0 &&
+            event.signals.every((item) => item.direction === event.direction);
           if (!direction || ![entryPrice, stopLoss, takeProfit, riskReward, event.composite_score].every(
             (value) => typeof value === "number" && Number.isFinite(value) && value > 0
-          ) || !event.signals.length) {
+          ) || !validPriceGeometry || !evidenceMatchesDirection) {
             countReason(rejected, "MALFORMED_MODFLOW_EVENT");
             continue;
           }
