@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { Button, cleanCopy, DirectionBadge, ErrorBanner, ModalSheet, PageHero, SectionLabel, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, cleanCopy, DirectionBadge, ErrorBanner, ModalSheet, PageHero, SectionLabel, SegmentedControl, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, statusLabel, type SignalStatus } from "@/lib/signal-policy";
 import { summarizePerformance, type PerformanceEntry } from "@/lib/performance";
 import { getInstrument } from "@/lib/market-data";
@@ -95,6 +95,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
   const [loadError, setLoadError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [tab, setTab] = useState<"active" | "closed">("active");
   const [journal, setJournal] = useState<{ entries: PerformanceEntry[]; desk: boolean }>();
   const [performanceError, setPerformanceError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -153,8 +154,8 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     const wins = completed.filter((signal) => ["TP_HIT", "TP2_REACHED"].includes(signal.status)).length;
     return completed.length ? Math.round((wins / completed.length) * 1000) / 10 : null;
   }, [data, now, timezone]);
-  const row = open;
-  const history = data?.signals.filter((signal) => !signal.example && !isOpenSignal(signal.status)) ?? [];
+  const archived = data?.signals.filter((signal) => !signal.example && !isOpenSignal(signal.status)) ?? [];
+  const row = tab === "active" ? open : undefined;
 
   async function refresh() {
     setRefreshing(true);
@@ -172,36 +173,35 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
       </div>
       {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
+    <SegmentedControl options={[{ value: "active", label: "Active Signals" }, { value: "closed", label: "Closed Signals" }]} value={tab} onChange={setTab} ariaLabel="Signal views" />
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
     {row && <CurrentSignal signal={row} timezone={timezone} onOpen={() => setSelectedId(row.id)} />}
-    {!row && !loadError && <section className="freyr-signal-empty" aria-label="Signal availability">
-      {!data ? <div role="status" aria-label="Loading signals" className="w-full space-y-3"><div className="h-4 w-36 animate-pulse rounded bg-ink/[0.08]" /><div className="grid grid-cols-3 gap-2"><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /></div><div className="h-9 w-40 animate-pulse rounded-xl bg-ink/[0.07]" /></div> : <>
-        <p><strong className="font-semibold text-ink">No active signal.</strong> ModFlow continues scanning for qualified setups.</p>
-
-      </>}
+    {!row && !loadError && <section className="freyr-signal-empty" aria-label={tab === "active" ? "Signal availability" : "Signal archive"}>
+      {!data ? <div role="status" aria-label="Loading signals" className="w-full space-y-3"><div className="h-4 w-36 animate-pulse rounded bg-ink/[0.08]" /><div className="grid grid-cols-3 gap-2"><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /></div></div> : tab === "closed" ? <p>No closed signals yet.</p> : <p><strong className="font-semibold text-ink">No active signal.</strong> ModFlow continues scanning for qualified setups.</p>}
     </section>}
-    <MarketWatch gold={gold} revision={revision} onOpen={onMarkets} />
-
-    {history.length > 0 && <section className="space-y-2.5" aria-label="Published signal history">
-      <SectionLabel>Signal history</SectionLabel>
-      <div className="space-y-2">
-        {history.map((signal) => {
-          const [name] = marketName(signal.symbol);
-          return <button
-            key={signal.id}
-            type="button"
-            onClick={() => setSelectedId(signal.id)}
-            className="freyr-panel flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:border-ink/20"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-[13px] font-semibold text-ink">{name} · {signal.direction}</span>
-              <span className="mt-0.5 block text-[11px] text-ink-secondary">{formatDateTime(signal.publishedAt, timezone, { short: true })}</span>
+    {tab === "closed" && archived.length > 0 && <ol className="freyr-history-scroll space-y-1.5" aria-label="Closed signal history">
+      {archived.map((signal) => {
+        const [name] = marketName(signal.symbol);
+        const precision = signal.symbol === "XAUUSD" ? 0 : marketName(signal.symbol)[2];
+        const won = ["TP_HIT", "TP2_REACHED"].includes(signal.status);
+        return <li key={signal.id}>
+          <button type="button" onClick={() => setSelectedId(signal.id)} className="freyr-selectable freyr-history-row w-full cursor-pointer text-left">
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-[13px] font-semibold text-ink">{name}</span>
+                <DirectionBadge direction={signal.direction} className="shrink-0 px-1.5 py-0.5 text-[9px]" />
+              </span>
+              <span className="mt-0.5 block truncate text-[10.5px] tabular-nums text-ink-tertiary">E {formatPrice(signal.entryPrice, precision)} · TP {formatPrice(signal.takeProfit, precision)}</span>
             </span>
-            <SignalStatusBadge status={signal.status} />
-          </button>;
-        })}
-      </div>
-    </section>}
+            <span className="shrink-0 text-right">
+              <span className="block text-[11px] font-semibold">{won ? "Target" : signal.status === "SL_HIT" ? "Stopped" : signal.status === "EXPIRED" ? "Expired" : signal.status.replaceAll("_", " ")}</span>
+              <span className="mt-0.5 block text-[10px] text-ink-tertiary">{formatDateTime(signal.publishedAt, timezone, { short: true })}</span>
+            </span>
+          </button>
+        </li>;
+      })}
+    </ol>}
+    <MarketWatch gold={gold} revision={revision} onOpen={onMarkets} />
 
     <ModalSheet open={Boolean(selected)} onClose={() => setSelectedId(null)} title={selected ? marketName(selected.symbol)[0] : "Signal details"} subtitle={selected ? marketName(selected.symbol)[1] : undefined}>
       {selected && <div className="space-y-4">
