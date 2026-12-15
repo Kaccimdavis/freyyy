@@ -55,30 +55,32 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     if (!matched) return;
     const phase = String(trade?.phase ?? "");
     const tradeNote = String(eventNote ?? trade?.notes ?? "");
+    // A generic ModFlow "closed" phase is not proof that the published signal
+    // reached its price target or stop. Negative confluence / engine cleanup must
+    // never cancel or remove a published signal.
     const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
       ? "TP_HIT"
       : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
         ? "SL_HIT"
-        : phase === "closed" ? "CLOSED"
-          : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+        : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
     if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
 
     await db.transaction(async (tx) => {
       const [current] = await tx.select().from(signals)
         .where(and(eq(signals.id, matched.id), eq(signals.userId, userId))).for("update");
       if (!current || current.status === targetStatus) return;
+      // Terminal outcomes cannot be overwritten by stale or out-of-order events.
+      if (["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(current.status)) return;
       await tx.update(signals).set({
         status: targetStatus,
-        closedAt: ["CLOSED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
+        closedAt: ["TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
       }).where(eq(signals.id, matched.id));
-      const lifecycleEventType = targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED";
-      const lifecycleNote = targetStatus === "CLOSED"
-        ? ("ModFlow closed the trade. " + String(trade?.notes ?? "")).trim()
-        : targetStatus === "TP_HIT"
-          ? "ModFlow confirmed that Take Profit was hit."
-          : targetStatus === "SL_HIT"
-            ? "ModFlow confirmed that Stop Loss was hit."
-            : "ModFlow confirmed the entry and now owns all trade management.";
+      const lifecycleEventType = targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : "MODFLOW_ENTRY_CONFIRMED";
+      const lifecycleNote = targetStatus === "TP_HIT"
+        ? "ModFlow confirmed that Take Profit was hit."
+        : targetStatus === "SL_HIT"
+          ? "ModFlow confirmed that Stop Loss was hit."
+          : "ModFlow confirmed the entry and now owns all trade management.";
       await tx.insert(signalEvents).values({
         signalId: matched.id,
         eventType: lifecycleEventType,
