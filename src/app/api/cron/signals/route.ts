@@ -274,9 +274,16 @@ export async function GET(req: NextRequest) {
 
           // Integrity checks only. Trade direction, levels, confidence, risk/reward and
           // approval are calculated by ModFlow; Freyr does not recalculate or override them.
+          const validPriceGeometry = direction === "BUY"
+            ? stopLoss < entryPrice && entryPrice < takeProfit
+            : direction === "SELL"
+              ? takeProfit < entryPrice && entryPrice < stopLoss
+              : false;
+          const evidenceMatchesDirection = event.signals.length > 0 &&
+            event.signals.every((item) => item.direction === event.direction);
           if (!direction || ![entryPrice, stopLoss, takeProfit, riskReward, event.composite_score].every(
             (value) => typeof value === "number" && Number.isFinite(value) && value > 0
-          ) || !event.signals.length) {
+          ) || !validPriceGeometry || !evidenceMatchesDirection) {
             countReason(rejected, "MALFORMED_MODFLOW_EVENT");
             continue;
           }
