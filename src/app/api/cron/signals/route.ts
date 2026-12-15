@@ -55,12 +55,14 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     if (!matched) return;
     const phase = String(trade?.phase ?? "");
     const tradeNote = String(eventNote ?? trade?.notes ?? "");
+    // A published signal must never be closed by a generic ModFlow lifecycle
+    // update (for example, opposing confluence or an exit warning). Only an
+    // explicitly confirmed Take Profit or Stop Loss may resolve the signal.
     const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
       ? "TP_HIT"
       : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
         ? "SL_HIT"
-        : phase === "closed" ? "CLOSED"
-          : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+        : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
     if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
 
     await db.transaction(async (tx) => {
