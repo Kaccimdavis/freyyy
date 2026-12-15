@@ -154,6 +154,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     return completed.length ? Math.round((wins / completed.length) * 1000) / 10 : null;
   }, [data, now, timezone]);
   const row = open;
+  const history = data?.signals.filter((signal) => !signal.example && !isOpenSignal(signal.status)) ?? [];
 
   async function refresh() {
     setRefreshing(true);
@@ -180,6 +181,27 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
       </>}
     </section>}
     <MarketWatch gold={gold} revision={revision} onOpen={onMarkets} />
+
+    {history.length > 0 && <section className="space-y-2.5" aria-label="Published signal history">
+      <SectionLabel>Signal history</SectionLabel>
+      <div className="space-y-2">
+        {history.map((signal) => {
+          const [name] = marketName(signal.symbol);
+          return <button
+            key={signal.id}
+            type="button"
+            onClick={() => setSelectedId(signal.id)}
+            className="freyr-panel flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:border-ink/20"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-semibold text-ink">{name} · {signal.direction}</span>
+              <span className="mt-0.5 block text-[11px] text-ink-secondary">{formatDateTime(signal.publishedAt, timezone, { short: true })}</span>
+            </span>
+            <SignalStatusBadge status={signal.status} />
+          </button>;
+        })}
+      </div>
+    </section>}
 
     <ModalSheet open={Boolean(selected)} onClose={() => setSelectedId(null)} title={selected ? marketName(selected.symbol)[0] : "Signal details"} subtitle={selected ? marketName(selected.symbol)[1] : undefined}>
       {selected && <div className="space-y-4">
