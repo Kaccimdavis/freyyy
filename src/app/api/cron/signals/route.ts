@@ -59,8 +59,11 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       ? "TP_HIT"
       : phase === "closed" && tradeNote.startsWith("STOP_LOSS_HIT")
         ? "SL_HIT"
-        : phase === "closed" ? "CLOSED"
+        : phase === "expired" || tradeNote.startsWith("EXPIRED") || tradeNote.startsWith("PENDING_EXPIRED")
+          ? "EXPIRED"
           : ["position_open", "break_even", "trailing"].includes(phase) ? "ACTIVE" : null;
+    // A generic ModFlow close or negative-confluence warning is NOT a trade
+    // outcome. Once published, only TP, SL, or an explicit expiry may close it.
     if (!targetStatus || statusById.get(matched.id) === targetStatus) return;
 
     await db.transaction(async (tx) => {
@@ -69,17 +72,19 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       if (!current || current.status === targetStatus) return;
       await tx.update(signals).set({
         status: targetStatus,
-        closedAt: ["CLOSED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
+        closedAt: ["EXPIRED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
       }).where(eq(signals.id, matched.id));
       await tx.insert(signalEvents).values({
         signalId: matched.id,
-        eventType: targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "CLOSED" ? "MODFLOW_CLOSED" : "MODFLOW_ENTRY_CONFIRMED",
+        eventType: targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "EXPIRED" ? "MODFLOW_EXPIRED" : "MODFLOW_ENTRY_CONFIRMED",
         previousStatus: current.status,
         newStatus: targetStatus,
         observedPrice: Number(trade?.entry_price) || null,
-        note: targetStatus === "CLOSED"
-          ? ("ModFlow closed the trade. " + String(trade?.notes ?? "")).trim()
-          : "ModFlow confirmed the entry and now owns all trade management.",
+        note: targetStatus === "EXPIRED"
+          ? "ModFlow explicitly expired this published setup."
+          : targetStatus === "TP_HIT" || targetStatus === "SL_HIT"
+            ? ("ModFlow recorded the " + (targetStatus === "TP_HIT" ? "take-profit" : "stop-loss") + " outcome. " + tradeNote).trim()
+            : "ModFlow confirmed the entry and now owns all trade management.",
       });
     });
     statusById.set(matched.id, targetStatus);
