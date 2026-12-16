@@ -12,12 +12,16 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function authorized(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
+  const secrets = [process.env.CRON_SECRET, process.env.FREYR_MODFLOW_SHARED_SECRET].filter(
+    (value): value is string => Boolean(value)
+  );
   const supplied = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!secret || !supplied) return false;
-  const a = Buffer.from(secret);
-  const b = Buffer.from(supplied);
-  return a.length === b.length && timingSafeEqual(a, b);
+  if (!supplied) return false;
+  const candidate = Buffer.from(supplied);
+  return secrets.some((secret) => {
+    const expected = Buffer.from(secret);
+    return expected.length === candidate.length && timingSafeEqual(expected, candidate);
+  });
 }
 
 function countReason(rejected: Record<string, number>, reason: string) {
