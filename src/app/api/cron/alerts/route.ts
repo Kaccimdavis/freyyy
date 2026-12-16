@@ -159,6 +159,7 @@ export async function GET(req: NextRequest) {
             SL_TP: deliveryPrefs.slTpHits ?? true,
             ECONOMIC: true,
             WEEKLY_PERFORMANCE: true,
+            ABSORPTION: false,
           };
 
           for (const alert of pendingAlerts) {
