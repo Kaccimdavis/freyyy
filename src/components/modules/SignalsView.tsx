@@ -26,8 +26,6 @@ const MARKET_META: Record<string, [string, string, number]> = {
   US500: ["US500", "S&P 500", 2], NAS100: ["NAS100", "Nasdaq 100", 2], US30: ["US30", "Dow Jones", 2], DXY: ["DXY", "US dollar index", 3],
 };
 const marketName = (symbol: string) => MARKET_META[symbol] ?? ([symbol, "", 2] as const);
-// Win-rate baseline reset on 14 Dec 2026 at 10:28 Kampala time.
-const SIGNAL_WIN_RATE_RESET_AT = Date.parse("2026-12-14T07:28:00.000Z");
 const compactPips = (value: number) => `${value > 0 ? "+" : ""}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}`;
 function SummaryStat({ label, value, tone = "neutral" }: { label: string; value: ReactNode; tone?: "neutral" | "bull" | "bear" | "accent" }) {
   const color = tone === "bull" ? "text-bull" : tone === "bear" ? "text-bear" : "text-ink";
@@ -107,12 +105,13 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     };
     const currentMonth = monthKey(now);
     const monthTrades = completedSignals.filter((signal) =>
-      new Date(signal.closedAt!).getTime() >= SIGNAL_WIN_RATE_RESET_AT &&
       monthKey(signal.closedAt!) === currentMonth
     );
     const wins = monthTrades.filter((signal) => ["TP_HIT", "TP2_REACHED"].includes(signal.status)).length;
     const netPips = monthTrades.reduce((total, signal) => {
-      const exitEvent = [...signal.events].reverse().find((event) =>
+      // The API returns audit events newest-first. Use the latest confirmed exit,
+      // not the oldest event after reversing the array.
+      const exitEvent = signal.events.find((event) =>
         event.eventType === "MODFLOW_TP_HIT" || event.eventType === "MODFLOW_SL_HIT"
       );
       const fallbackExit = signal.status === "SL_HIT" ? signal.stopLoss : signal.takeProfit;
@@ -164,7 +163,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     <section className="space-y-2.5" aria-label="Trading performance">
       <div className="grid grid-cols-3 gap-2">
         <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={monthlyPerformance === undefined ? <span aria-label="Loading monthly win rate" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" /> : monthlyPerformance.winRate === null ? "0%" : `${monthlyPerformance.winRate}%`} tone="accent" />
-        <SummaryStat label="Performance" value={monthlyPerformance ? compactPips(monthlyPerformance.netPips) : <span aria-label="Loading performance" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone={monthlyPerformance?.netPips ? monthlyPerformance.netPips > 0 ? "bull" : "bear" : "neutral"} />
+        <SummaryStat label="Monthly P&L" value={monthlyPerformance ? compactPips(monthlyPerformance.netPips) : <span aria-label="Loading performance" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone={monthlyPerformance?.netPips ? monthlyPerformance.netPips > 0 ? "bull" : "bear" : "neutral"} />
         <SummaryStat label="Trades to date" value={monthlyPerformance?.tradesToDate ?? <span aria-label="Loading trade count" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} />
       </div>
     </section>

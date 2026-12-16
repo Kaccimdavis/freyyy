@@ -30,7 +30,7 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     eq(signals.userId, userId),
     eq(signals.symbol, "XAUUSD"),
     inArray(signals.strategyName, ["ModFlow Order Flow", "ModFlow Orderflow"]),
-    inArray(signals.status, ["PENDING", "ACTIVE"]),
+    inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"]),
   )).orderBy(signals.publishedAt);
   if (!candidates.length) return 0;
 
@@ -229,6 +229,41 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   }
 
   await applyTradePhase(snapshot.active_trade);
+
+  // ModFlow can only manage one Gold trade at a time. If it confirms a newer
+  // active entry outside an older signal's three-hour entry window, the older
+  // Freyr card is stale even if its exit event was missed during an outage.
+  // Close it as unverified, never as a win or loss.
+  const liveTrade = snapshot.active_trade;
+  const liveEntryTime = Number(liveTrade?.entry_time_ms);
+  if (liveTrade && Number.isFinite(liveEntryTime) && liveEntryTime > 0) {
+    const superseded = candidates.filter((row) =>
+      liveEntryTime > row.publishedAt.getTime() + 3 * 60 * 60_000 + 120_000 &&
+      ["PENDING", "ACTIVE", "TP1_REACHED"].includes(row.status)
+    );
+    for (const stale of superseded) {
+      const nextStatus = stale.status === "PENDING" ? "EXPIRED" : "CLOSED";
+      await db.transaction(async (tx) => {
+        const [current] = await tx.select().from(signals)
+          .where(and(eq(signals.id, stale.id), eq(signals.userId, userId))).for("update");
+        if (!current || !["PENDING", "ACTIVE", "TP1_REACHED"].includes(current.status)) return;
+        await tx.update(signals).set({
+          status: nextStatus,
+          closedAt: new Date(liveEntryTime),
+        }).where(eq(signals.id, stale.id));
+        await tx.insert(signalEvents).values({
+          signalId: stale.id,
+          eventType: "MODFLOW_SUPERSEDED",
+          previousStatus: current.status,
+          newStatus: nextStatus,
+          observedPrice: Number(liveTrade.entry_price) || null,
+          note: "ModFlow confirmed a newer active Gold trade. This older signal is no longer active; its outcome remains unverified.",
+        });
+      });
+      statusById.set(stale.id, nextStatus);
+      updated++;
+    }
+  }
   return updated;
 }
 
