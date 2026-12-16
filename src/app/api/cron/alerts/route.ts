@@ -152,19 +152,11 @@ export async function GET(req: NextRequest) {
             )),
           ]);
 
+          // Push notifications are intentionally restricted to actionable trade events only.
           const categoryEnabled: Record<string, boolean> = {
             SIGNAL: deliveryPrefs.newSignals ?? true,
-            ENTRY_ZONE: deliveryPrefs.entryZone ?? true,
-            LIQUIDITY_SWEEP: deliveryPrefs.liquiditySweeps ?? true,
-            STRUCTURE: deliveryPrefs.bosChoch ?? true,
-            ECONOMIC: deliveryPrefs.economicEvents ?? true,
-            SL_TP: deliveryPrefs.slTpHits ?? true,
             MILESTONE: deliveryPrefs.slTpHits ?? true,
-            VOLATILITY: deliveryPrefs.volatility ?? true,
-            INVALIDATION: deliveryPrefs.invalidations ?? true,
-            SYSTEM: deliveryPrefs.systemErrors ?? true,
-            FEED: deliveryPrefs.systemErrors ?? true,
-            WEEKLY_PERFORMANCE: true,
+            SL_TP: deliveryPrefs.slTpHits ?? true,
           };
 
           for (const alert of pendingAlerts) {
