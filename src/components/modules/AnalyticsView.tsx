@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, ChevronsUpDown, Minus } from "lucide-react";
-import { Button, EmptyState, ErrorBanner, INPUT_CLS, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
+import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { Button, EmptyState, ErrorBanner, INPUT_CLS, ModalSheet, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
 import { calendarDay, mondayOf, weekLabel } from "@/lib/performance";
 
-type Period = "all" | "months" | "weeks" | "custom";
+type Period = "months" | "weeks" | "custom";
 type Point = { time: string | null; value: number };
-const PERIODS: Array<{ value: Period; label: string }> = [{ value: "all", label: "All" }, { value: "months", label: "Months" }, { value: "weeks", label: "Weeks" }, { value: "custom", label: "Custom" }];
+const PERIODS: Array<{ value: Period; label: string }> = [{ value: "months", label: "Months" }, { value: "weeks", label: "Weeks" }, { value: "custom", label: "Custom" }];
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const pips: Record<string, number> = { XAUUSD: .1, XAUFUT: .1, BTCUSD: 1, ETHUSD: .1, SOLUSD: .01, XRPUSD: .0001, EURUSD: .0001, GBPUSD: .0001, USDJPY: .01, US500: .25, NAS100: .25, US30: 1, DXY: .01 };
@@ -104,12 +104,13 @@ const signalPips = (signal: PublishedSignal) => {
 export function AnalyticsView({ timezone, navigation }: { timezone: string; navigation?: ReactNode; onJournal: () => void }) {
   const [entries, setEntries] = useState<PublishedSignal[]>();
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<Period>("all");
+  const [mode, setMode] = useState<Period>("months");
   const [month, setMonth] = useState("");
   const [week, setWeek] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [selectedTrade, setSelectedTrade] = useState<PublishedSignal | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setError("");
@@ -132,7 +133,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
   const monthValue = months.includes(month) ? month : dated[0]?.day.slice(0, 7) ?? months[0];
   const weekValue = weeks.includes(week) ? week : dated[0] ? mondayOf(dated[0].day) : weeks[0];
   const invalidRange = mode === "custom" && !!from && !!to && from > to;
-  const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "all" ? true : mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
+  const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry).filter((entry) => completedStatus(entry.status)), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
   const completed = useMemo(() => filtered.filter((entry) => completedStatus(entry.status)), [filtered]);
   const wins = completed.filter((entry) => ["TP_HIT", "TP2_REACHED"].includes(entry.status)).length;
   const losses = completed.filter((entry) => entry.status === "SL_HIT").length;
@@ -157,17 +158,20 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
   }, [completed, timezone]);
 
   return <div className="freyr-primary-view">
-    <PageHero title="History" description="Published ModFlow signal performance by month, week or custom range." actions={navigation} />
-    <SegmentedControl options={PERIODS} value={mode} onChange={(value) => { setMode(value); setShowAll(false); }} ariaLabel="History filter mode" />
-    {mode === "custom" ? <div className="grid grid-cols-2 gap-4">
-      <label className="min-w-0"><span className="freyr-label">From</span><input type="date" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setShowAll(false); }} className={`${INPUT_CLS} block w-full min-w-0`} /></label>
-      <label className="min-w-0"><span className="freyr-label">To</span><input type="date" value={to} min={from || undefined} onChange={(event) => { setTo(event.target.value); setShowAll(false); }} className={`${INPUT_CLS} block w-full min-w-0`} /></label>
-    </div> : mode === "all" ? null : <label className="block">
-      <span className="freyr-label">{mode === "months" ? "Select month" : "Select week"}</span>
-      <span className="relative block"><select aria-label={mode === "months" ? "Select month" : "Select week"} className="freyr-reference-select font-semibold" value={mode === "months" ? monthValue : weekValue} onChange={(event) => { (mode === "months" ? setMonth : setWeek)(event.target.value); setShowAll(false); }}>
-        {(mode === "months" ? months : weeks).map((value) => <option value={value} key={value}>{mode === "months" ? formatMonthLabel(value) : weekLabel(value)}</option>)}
-      </select><ChevronsUpDown className="freyr-select-icon" size={16} aria-hidden="true" /></span>
-    </label>}
+    <PageHero title="History" description="Browse your closed trades by month, week, or a custom range." actions={navigation} />
+    <SegmentedControl options={PERIODS} value={mode} onChange={(value) => { setMode(value); setShowAll(false); }} ariaLabel="History date range" />
+    {mode === "custom" ? <div className="grid grid-cols-2 gap-3">
+      <label className="min-w-0"><span className="freyr-label">From</span><input type="date" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setShowAll(false); }} className={INPUT_CLS + " block w-full min-w-0"} /></label>
+      <label className="min-w-0"><span className="freyr-label">To</span><input type="date" value={to} min={from || undefined} onChange={(event) => { setTo(event.target.value); setShowAll(false); }} className={INPUT_CLS + " block w-full min-w-0"} /></label>
+    </div> : <div className="flex gap-2 overflow-x-auto pb-1" aria-label={mode === "months" ? "Choose month" : "Choose week"}>
+      {(mode === "months" ? months : weeks).slice(0, 8).map((value) => {
+        const active = (mode === "months" ? monthValue : weekValue) === value;
+        return <button key={value} type="button" onClick={() => { (mode === "months" ? setMonth : setWeek)(value); setShowAll(false); }} aria-pressed={active}
+          className={cn("shrink-0 rounded-full border px-4 py-2 text-[12px] font-medium transition-colors", active ? "border-accent/45 bg-accent/10 text-ink" : "border-outline bg-inset text-ink-secondary hover:text-ink")}>
+          {mode === "months" ? formatMonthLabel(value).replace(/\s+\d{4}$/, "") : weekLabel(value)}
+        </button>;
+      })}
+    </div>}
     {error && <ErrorBanner message={error} onRetry={() => void load()} />}
     {!entries && !error ? <PanelSkeleton rows={6} /> : invalidRange ? <ErrorBanner message="The end date must be on or after the start date." /> : entries && <>
       <section className="space-y-2.5" aria-label="Period performance">
