@@ -157,6 +157,8 @@ export async function GET(req: NextRequest) {
             SIGNAL: deliveryPrefs.newSignals ?? true,
             MILESTONE: deliveryPrefs.slTpHits ?? true,
             SL_TP: deliveryPrefs.slTpHits ?? true,
+            ECONOMIC: true,
+            WEEKLY_PERFORMANCE: true,
           };
 
           for (const alert of pendingAlerts) {
