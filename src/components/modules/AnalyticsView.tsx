@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, ChevronsUpDown, Minus } from "lucide-react";
 import { Button, EmptyState, ErrorBanner, INPUT_CLS, KpiStat, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
-import { calendarDay, mondayOf, summarizePerformance, weekLabel, type PerformanceEntry } from "@/lib/performance";
+import { calendarDay, mondayOf, weekLabel } from "@/lib/performance";
 
 type Period = "all" | "months" | "weeks" | "custom";
 type Point = { time: string | null; value: number };
@@ -62,8 +62,39 @@ function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
   </section>;
 }
 
-export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: string; navigation?: ReactNode; onJournal: () => void }) {
-  const [entries, setEntries] = useState<PerformanceEntry[]>();
+interface PublishedSignal {
+  id: number;
+  symbol: string;
+  direction: "BUY" | "SELL";
+  entryPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  strategyName: string;
+  status: string;
+  publishedAt: string;
+  closedAt: string | null;
+  events: Array<{ eventType: string; observedPrice: number | null; createdAt: string }>;
+}
+const completedStatus = (status: string) => ["TP_HIT", "TP2_REACHED", "SL_HIT"].includes(status);
+const signalExitPrice = (signal: PublishedSignal) => {
+  const event = [...signal.events].reverse().find((item) =>
+    item.eventType === "MODFLOW_TP_HIT" || item.eventType === "MODFLOW_SL_HIT"
+  );
+  const observed = Number(event?.observedPrice);
+  return Number.isFinite(observed) && observed > 0
+    ? observed
+    : signal.status === "SL_HIT" ? signal.stopLoss : signal.takeProfit;
+};
+const signalPips = (signal: PublishedSignal) => {
+  const pipSize = pips[signal.symbol];
+  if (!completedStatus(signal.status) || !pipSize) return null;
+  const exit = signalExitPrice(signal);
+  const move = signal.direction === "SELL" ? signal.entryPrice - exit : exit - signal.entryPrice;
+  return move / pipSize;
+};
+
+export function AnalyticsView({ timezone, navigation }: { timezone: string; navigation?: ReactNode; onJournal: () => void }) {
+  const [entries, setEntries] = useState<PublishedSignal[]>();
   const [error, setError] = useState("");
   const [mode, setMode] = useState<Period>("all");
   const [month, setMonth] = useState("");
@@ -75,15 +106,18 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
   const load = useCallback(async (signal?: AbortSignal) => {
     setError("");
     try {
-      const response = await fetch("/api/journal?view=performance", { cache: "no-store", signal });
-      if (!response.ok) throw new Error("Couldn’t load your journal.");
-      const data: { entries: PerformanceEntry[] } = await response.json();
-      if (!signal?.aborted) setEntries(data.entries);
-    } catch (err) { if (!signal?.aborted) setError(err instanceof Error ? err.message : "Couldn’t load your journal."); }
+      const response = await fetch("/api/signals", { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Could not load published signals.");
+      const data: { signals: PublishedSignal[] } = await response.json();
+      if (!signal?.aborted) setEntries(data.signals);
+    } catch (err) { if (!signal?.aborted) setError(err instanceof Error ? err.message : "Could not load published signals."); }
   }, []);
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
 
-  const dated = useMemo(() => (entries ?? []).map((entry) => ({ entry, day: calendarDay(entry.tradedAt, timezone) })).filter(({ day }) => !!day), [entries, timezone]);
+  const dated = useMemo(() => (entries ?? []).map((entry) => ({
+    entry,
+    day: calendarDay(completedStatus(entry.status) ? entry.closedAt ?? entry.publishedAt : entry.publishedAt, timezone),
+  })).filter(({ day }) => !!day), [entries, timezone]);
   const today = calendarDay(Date.now(), timezone);
   const months = [...new Set([today.slice(0, 7), ...dated.map(({ day }) => day.slice(0, 7))])].sort().reverse();
   const weeks = [...new Set([mondayOf(today), ...dated.map(({ day }) => mondayOf(day))])].sort().reverse();
@@ -91,37 +125,31 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
   const weekValue = weeks.includes(week) ? week : dated[0] ? mondayOf(dated[0].day) : weeks[0];
   const invalidRange = mode === "custom" && !!from && !!to && from > to;
   const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "all" ? true : mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
-  const summary = useMemo(() => summarizePerformance(filtered), [filtered]);
-  const netPips = useMemo(() => filtered.reduce((total, entry) => {
-    const pipSize = pips[entry.symbol];
-    if (!pipSize || !Number.isFinite(entry.entryPrice) || !Number.isFinite(entry.exitPrice)) return total;
-    const signedMove = entry.direction === "SELL" ? entry.entryPrice - entry.exitPrice : entry.exitPrice - entry.entryPrice;
-    return total + signedMove / pipSize;
-  }, 0), [filtered]);
+  const completed = useMemo(() => filtered.filter((entry) => completedStatus(entry.status)), [filtered]);
+  const wins = completed.filter((entry) => ["TP_HIT", "TP2_REACHED"].includes(entry.status)).length;
+  const losses = completed.filter((entry) => entry.status === "SL_HIT").length;
+  const winRate = wins + losses > 0 ? Math.round((wins / (wins + losses)) * 100) : null;
+  const netPips = completed.reduce((total, entry) => total + (signalPips(entry) ?? 0), 0);
   const points = useMemo(() => {
     let accumulated = 0;
     let activeMonth = "";
     const curve: Point[] = [{ time: null, value: 0 }];
-    for (const entry of [...filtered].reverse()) {
-      const entryMonth = calendarDay(entry.tradedAt, timezone).slice(0, 7);
+    for (const entry of [...completed].reverse()) {
+      const tradeTime = entry.closedAt ?? entry.publishedAt;
+      const entryMonth = calendarDay(tradeTime, timezone).slice(0, 7);
       if (activeMonth && entryMonth !== activeMonth) {
-        // Start each calendar month from zero without changing all-time P&L totals.
         accumulated = 0;
         curve.push({ time: null, value: 0 });
       }
       activeMonth = entryMonth;
-      const pipSize = pips[entry.symbol];
-      if (pipSize) {
-        const signedMove = entry.direction === "SELL" ? entry.entryPrice - entry.exitPrice : entry.exitPrice - entry.entryPrice;
-        accumulated += signedMove / pipSize;
-      }
-      curve.push({ time: entry.tradedAt, value: accumulated });
+      accumulated += signalPips(entry) ?? 0;
+      curve.push({ time: tradeTime, value: accumulated });
     }
     return curve;
-  }, [filtered, timezone]);
+  }, [completed, timezone]);
 
   return <div className="freyr-primary-view">
-    <PageHero title="History" description="Journal performance by month, week or custom range." actions={navigation} />
+    <PageHero title="History" description="Published ModFlow signal performance by month, week or custom range." actions={navigation} />
     <SegmentedControl options={PERIODS} value={mode} onChange={(value) => { setMode(value); setShowAll(false); }} ariaLabel="History filter mode" />
     {mode === "custom" ? <div className="grid grid-cols-2 gap-4">
       <label className="min-w-0"><span className="freyr-label">From</span><input type="date" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setShowAll(false); }} className={`${INPUT_CLS} block w-full min-w-0`} /></label>
@@ -136,23 +164,28 @@ export function AnalyticsView({ timezone, navigation, onJournal }: { timezone: s
     {!entries && !error ? <PanelSkeleton rows={6} /> : invalidRange ? <ErrorBanner message="The end date must be on or after the start date." /> : entries && <>
       <section className="space-y-2.5" aria-label="Period performance">
         <SectionLabel>{mode === "all" ? "All history" : mode === "months" ? formatMonthLabel(monthValue) : mode === "weeks" ? weekLabel(weekValue) : "Custom period"}</SectionLabel>
-        <div className="grid grid-cols-3 gap-2"><KpiStat label="Win rate" value={summary.winRate === null ? "0%" : `${summary.winRate}%`} tone="accent" featured /><KpiStat label="Net P&L" value={signedPips(netPips)} tone={netPips < 0 ? "bear" : netPips > 0 ? "bull" : "neutral"} featured /><KpiStat label="Trades" value={summary.trades} featured /></div>
+        <div className="grid grid-cols-3 gap-2"><KpiStat label="Win rate" value={winRate === null ? "0%" : String(winRate) + "%"} tone="accent" featured /><KpiStat label="Net P&L" value={signedPips(netPips)} tone={netPips < 0 ? "bear" : netPips > 0 ? "bull" : "neutral"} featured /><KpiStat label="Trades" value={completed.length} featured /></div>
       </section>
       <Curve key={`${mode}-${monthValue}-${weekValue}-${from}-${to}`} points={points} timezone={timezone} />
-      <section className="space-y-2.5" aria-label="Journal trades">
-        <SectionLabel>Trades</SectionLabel>
-        {filtered.length === 0 ? <EmptyState title="No trades in this period" description="Trades recorded in the Journal appear here." action={<Button variant="secondary" size="sm" onClick={onJournal}>Open Journal</Button>} /> : <>
+      <section className="space-y-2.5" aria-label="Published ModFlow trades">
+        <SectionLabel>Published signals</SectionLabel>
+        {filtered.length === 0 ? <EmptyState title="No published signals in this period" description="Published ModFlow signals will appear here." /> : <>
           <ul className="space-y-2">{(showAll ? filtered : filtered.slice(0, 12)).map((entry) => {
-            const move = pips[entry.symbol] ? ((entry.direction === "SELL" ? -1 : 1) * (entry.exitPrice - entry.entryPrice)) / pips[entry.symbol] : null;
-            const positive = entry.pnlAmount > 0, negative = entry.pnlAmount < 0;
+            const move = signalPips(entry);
+            const positive = move !== null && move > 0, negative = move !== null && move < 0;
             const Glyph = positive ? ArrowUpRight : negative ? ArrowDownRight : Minus;
+            const stamp = completedStatus(entry.status) ? entry.closedAt ?? entry.publishedAt : entry.publishedAt;
+            const label = entry.status === "TP_HIT" || entry.status === "TP2_REACHED" ? "TP HIT"
+              : entry.status === "SL_HIT" ? "SL HIT"
+              : entry.status === "EXPIRED" ? "EXPIRED"
+              : entry.status === "ACTIVE" ? "ACTIVE" : "PENDING";
             return <li key={entry.id} className="freyr-row flex items-start justify-between gap-2 p-3.5 sm:gap-3.5 sm:p-4">
               <span className={cn("grid size-9 shrink-0 place-items-center rounded-full border sm:size-10", positive ? "border-bull/30 bg-bull/8 text-bull" : negative ? "border-bear/30 bg-bear/8 text-bear" : "border-outline text-ink-secondary")}><Glyph size={16} aria-hidden="true" /></span>
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[14px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? "Pips unavailable" : signedPips(move)}</strong><span className="tabular-nums text-ink-secondary">{entry.pnlR > 0 ? "+" : ""}{entry.pnlR.toFixed(1)}R</span></p>
-                <p className="mt-0.5 truncate text-[11px] text-ink-secondary" title={`${instrument(entry.symbol)} · ${entry.strategyName}`}>{instrument(entry.symbol)} · {entry.strategyName}</p>
+                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[14px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? label : signedPips(move)}</strong><span className="tabular-nums text-ink-secondary">{label}</span></p>
+                <p className="mt-0.5 truncate text-[11px] text-ink-secondary" title={instrument(entry.symbol) + " · " + entry.strategyName}>{instrument(entry.symbol)} · {entry.strategyName}</p>
               </div>
-              <div className="shrink-0 text-right"><time className="text-[11px] text-ink-secondary" dateTime={entry.tradedAt} title={formatDateTime(entry.tradedAt, timezone)}>{formatTimeAgo(entry.tradedAt)}</time>{move !== null && <p className="text-[10.5px] font-medium tabular-nums text-ink-tertiary">{instrument(entry.symbol)}</p>}</div>
+              <div className="shrink-0 text-right"><time className="text-[11px] text-ink-secondary" dateTime={stamp} title={formatDateTime(stamp, timezone)}>{formatTimeAgo(stamp)}</time><p className="text-[10.5px] font-medium tabular-nums text-ink-tertiary">{instrument(entry.symbol)}</p></div>
             </li>;
           })}</ul>
           {filtered.length > 12 && !showAll && <Button variant="secondary" size="sm" onClick={() => setShowAll(true)}>Show all trades</Button>}
