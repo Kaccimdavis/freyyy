@@ -47,12 +47,14 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     const entryPrice = Number(trade.entry_price);
     const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
     if (!direction || !Number.isFinite(entryTime) || entryTime <= 0 || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
+    const tradeTarget = Number(trade.take_profit);
     return candidates
       .filter((row) =>
         row.direction === direction &&
         entryTime >= row.publishedAt.getTime() - 30_000 &&
         entryTime <= row.publishedAt.getTime() + 3 * 60 * 60_000 &&
-        Math.abs(row.entryPrice - entryPrice) <= 0.1
+        Math.abs(row.entryPrice - entryPrice) <= 0.1 &&
+        (!Number.isFinite(tradeTarget) || tradeTarget <= 0 || Math.abs(row.takeProfit - tradeTarget) <= 0.1)
       )
       .sort((a, b) =>
         Math.abs(a.publishedAt.getTime() - entryTime) - Math.abs(b.publishedAt.getTime() - entryTime)
@@ -67,7 +69,9 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       .filter((row) =>
         row.direction === direction &&
         event.timestamp_ms >= row.publishedAt.getTime() - 30_000 &&
-        Math.abs(row.entryPrice - entryPrice) <= 0.1
+        event.timestamp_ms <= row.publishedAt.getTime() + 3 * 60 * 60_000 &&
+        Math.abs(row.entryPrice - entryPrice) <= 0.1 &&
+        Math.abs(row.takeProfit - Number(event.active_trade?.take_profit ?? row.takeProfit)) <= 0.1
       )
       .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())[0];
   };
@@ -80,7 +84,12 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     // A generic ModFlow "closed" phase is not proof that the published signal
     // reached its price target or stop. Negative confluence / engine cleanup must
     // never cancel or remove a published signal.
-    const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT")
+    const reportedExitPrice = Number(trade?.exit_price);
+    const reportedTarget = Number(trade?.take_profit ?? matched.takeProfit);
+    const tpPriceConfirmed = Number.isFinite(reportedExitPrice) && reportedExitPrice > 0 &&
+      Number.isFinite(reportedTarget) && reportedTarget > 0 &&
+      (matched.direction === "BUY" ? reportedExitPrice >= reportedTarget : reportedExitPrice <= reportedTarget);
+    const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT") && tpPriceConfirmed
       ? "TP_HIT"
       : phase === "closed" && (tradeNote.startsWith("STOP_LOSS_HIT") || tradeNote.startsWith("MANAGED_STOP_HIT"))
         ? "SL_HIT"
@@ -144,8 +153,14 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     if (event.action !== "exit" || !targetStatus) return;
     const matched = matchExitEvent(event);
     if (!matched || ["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(statusById.get(matched.id) ?? matched.status)) return;
-    const exitPrice = Number(event.active_trade?.exit_price ?? event.observed_price) ||
-      (targetStatus === "TP_HIT" ? matched.takeProfit : Number(event.active_trade?.stop_loss) || matched.stopLoss);
+    const exitPrice = Number(event.active_trade?.exit_price ?? event.observed_price);
+    // Never mark a published signal as TP-hit from a generic/stale exit event.
+    // The observed exit price must actually cross this exact signal's published TP.
+    if (targetStatus === "TP_HIT" && (
+      !Number.isFinite(exitPrice) || exitPrice <= 0 ||
+      (matched.direction === "BUY" ? exitPrice < matched.takeProfit : exitPrice > matched.takeProfit)
+    )) return;
+    if (targetStatus === "SL_HIT" && (!Number.isFinite(exitPrice) || exitPrice <= 0)) return;
     await db.transaction(async (tx) => {
       const [current] = await tx.select().from(signals)
         .where(and(eq(signals.id, matched.id), eq(signals.userId, userId))).for("update");
