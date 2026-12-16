@@ -191,7 +191,6 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
               : entry.status === "SL_HIT" ? "SL HIT"
               : entry.status === "EXPIRED" ? "EXPIRED"
               : entry.status === "ACTIVE" ? "ACTIVE" : "PENDING";
-            const resultLabel = positive ? "PROFIT" : negative ? "LOSS" : label;
             const shareText = `Freyr trade result: ${instrument(entry.symbol)} ${entry.direction} · Entry ${entry.entryPrice.toFixed(2)} · ${signedPips(move ?? 0)}`;
             return <li key={entry.id}>
               <article className="freyr-panel overflow-hidden p-3.5 sm:p-4">
