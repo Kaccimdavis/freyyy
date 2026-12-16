@@ -193,36 +193,36 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
               : entry.status === "ACTIVE" ? "ACTIVE" : "PENDING";
             const shareText = `Freyr trade result: ${instrument(entry.symbol)} ${entry.direction} · Entry ${entry.entryPrice.toFixed(2)} · ${signedPips(move ?? 0)}`;
             return <li key={entry.id}>
-              <article className="freyr-panel overflow-hidden p-3.5 sm:p-4">
+              <article className="freyr-panel overflow-hidden p-2.5 sm:p-3">
                 <button type="button" onClick={() => setSelectedTrade(entry)}
                   aria-label={"View " + label + " details for " + instrument(entry.symbol) + " " + entry.direction}
                   className="block w-full text-left">
                   <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0">
-                      <strong className="block truncate text-[18px] font-bold leading-tight tracking-tight text-ink sm:text-[20px]">{instrument(entry.symbol).replace("/", "")}</strong>
-                      <span className="mt-0.5 block text-[12px] text-ink-secondary">Gold / USD</span>
+                      <strong className="block truncate text-[15px] font-bold leading-tight tracking-tight text-ink sm:text-[16px]">{instrument(entry.symbol).replace("/", "")}</strong>
+                      <span className="mt-0.5 block text-[10px] text-ink-secondary">Gold / USD</span>
                     </span>
-                    <span className={cn("shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold tracking-[0.08em]",
+                    <span className={cn("shrink-0 rounded-full border px-2.5 py-1 text-[9px] font-bold tracking-[0.08em]",
                       entry.direction === "BUY" ? "border-bull/30 bg-bull/10 text-bull" : "border-bear/30 bg-bear/10 text-bear")}>{entry.direction}</span>
                   </span>
-                  <span className="mt-4 flex items-center justify-between gap-2">
-                    <span className="min-w-0 text-[13px] text-ink-secondary">Entry <strong className="font-mono font-semibold text-ink">{entry.entryPrice.toFixed(2)}</strong></span>
-                    <span className={cn("shrink-0 rounded-full border px-3 py-1 text-[12px] font-semibold tabular-nums",
+                  <span className="mt-2.5 flex items-center justify-between gap-2">
+                    <span className="min-w-0 text-[11px] text-ink-secondary">Entry <strong className="font-mono font-semibold text-ink">{entry.entryPrice.toFixed(2)}</strong></span>
+                    <span className={cn("shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tabular-nums",
                       positive ? "border-bull/30 bg-bull/10 text-bull" : negative ? "border-bear/30 bg-bear/10 text-bear" : "border-outline text-ink-secondary")}>
                       {move === null ? "—" : signedPips(move)}
                     </span>
                   </span>
-                  <span className="mt-4 block border-t border-outline/70 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
+                  <span className="mt-2.5 block border-t border-outline/70 pt-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
                     {label} · {formatTimeAgo(stamp)}
                   </span>
                 </button>
-                {positive && <div className="mt-3 flex justify-end border-t border-outline/70 pt-3">
+                {positive && <div className="mt-2 flex justify-end border-t border-outline/70 pt-2">
                   <button type="button" onClick={async () => {
                     try {
                       if (typeof navigator !== "undefined" && navigator.share) await navigator.share({ title: "Freyr trade win", text: shareText });
                       else if (typeof navigator !== "undefined" && navigator.clipboard) await navigator.clipboard.writeText(shareText);
                     } catch { /* Share sheet dismissed or unavailable. */ }
-                  }} className="freyr-button freyr-button-secondary min-h-10 px-3.5 text-[12px] font-semibold">
+                  }} className="freyr-button freyr-button-secondary min-h-8 px-2.5 text-[10px] font-semibold">
                     Share this win
                   </button>
                 </div>}
