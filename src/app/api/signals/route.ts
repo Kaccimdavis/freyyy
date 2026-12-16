@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { signalEvents, signals } from "@/db/schema";
 import { getActiveUser } from "@/lib/auth";
@@ -13,9 +13,13 @@ export async function GET() {
   try {
     const { user } = await getActiveUser();
     // Read-only projection. Freyr must not expire, approve, invalidate, or settle trades.
-    const rows = await db.select().from(signals)
-      .where(eq(signals.userId, user.id))
-      .orderBy(desc(signals.publishedAt), desc(signals.id));
+    const rows = (await db.select().from(signals)
+      .where(and(
+        eq(signals.userId, user.id),
+        inArray(signals.strategyName, ["ModFlow Order Flow", "ModFlow Orderflow"]),
+      ))
+      .orderBy(desc(signals.publishedAt), desc(signals.id)))
+      .filter((row) => !isExampleSignal(row));
     const events = rows.length
       ? await db.select().from(signalEvents)
         .where(inArray(signalEvents.signalId, rows.map((row) => row.id)))
@@ -30,9 +34,8 @@ export async function GET() {
       list.push(event);
       eventMap.set(event.signalId, list);
     }
-    // Keep archived Freyr signals visible, but report performance only for the
-    // signals generated and managed by the ModFlow engine.
-    const realSignals = rows.filter((row) => !isExampleSignal(row) && row.strategyName === "ModFlow Order Flow");
+    // History and performance include only published, automated ModFlow signals.
+    const realSignals = rows;
     const wins = realSignals.filter((row) => isTargetHit(row.status)).length;
     const losses = realSignals.filter((row) => row.status === "SL_HIT").length;
 
@@ -41,13 +44,13 @@ export async function GET() {
       engine: "modflow",
       signals: rows.map((row) => {
         const { legacyPartialTarget: _archived, ...published } = row;
-        const quote = !isExampleSignal(row) && isOpenSignal(row.status) ? quotes.get(row.symbol) : undefined;
+        const quote = isOpenSignal(row.status) ? quotes.get(row.symbol) : undefined;
         return {
           ...published,
           expiresAt: row.status === "PENDING" ? new Date(row.publishedAt.getTime() + 3 * 60 * 60_000).toISOString() : null,
           immutableLocked: true,
-          example: isExampleSignal(row),
-          managedBy: isExampleSignal(row) ? "EXAMPLE" : row.strategyName === "ModFlow Order Flow" ? "MODFLOW" : "LEGACY_FREYR",
+          example: false,
+          managedBy: "MODFLOW",
           currentPrice: quote?.price ?? null,
           quoteObservedAt: quote ? new Date(quote.observedAt).toISOString() : null,
           events: eventMap.get(row.id) ?? [],
@@ -57,7 +60,7 @@ export async function GET() {
       cooldown: { hasOpen: active.length > 0, remainingMs: 0, nextAvailableAt: null, cooldownMs: 0 },
       stats: {
         total: realSignals.length,
-        activeCount: active.filter((row) => !isExampleSignal(row) && row.strategyName === "ModFlow Order Flow").length,
+        activeCount: active.length,
         wins,
         losses,
         winRate: wins + losses > 0 ? Number(((wins / (wins + losses)) * 100).toFixed(1)) : null,
