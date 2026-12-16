@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, ChevronsUpDown, Minus } from "lucide-react";
-import { Button, EmptyState, ErrorBanner, INPUT_CLS, KpiStat, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, EmptyState, ErrorBanner, INPUT_CLS, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
 import { calendarDay, mondayOf, weekLabel } from "@/lib/performance";
 
 type Period = "all" | "months" | "weeks" | "custom";
@@ -13,6 +13,14 @@ const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const pips: Record<string, number> = { XAUUSD: .1, XAUFUT: .1, BTCUSD: 1, ETHUSD: .1, SOLUSD: .01, XRPUSD: .0001, EURUSD: .0001, GBPUSD: .0001, USDJPY: .01, US500: .25, NAS100: .25, US30: 1, DXY: .01 };
 const instrument = (symbol: string) => /^[A-Z]{6}$/.test(symbol) ? `${symbol.slice(0, 3)}/${symbol.slice(3)}` : symbol;
 const signedPips = (value: number) => value === 0 ? "0" : `${value > 0 ? "+" : "−"}${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(Math.abs(value))} pips`;
+
+function HistoryStat({ label, value, tone = "neutral" }: { label: string; value: ReactNode; tone?: "neutral" | "bull" | "bear" | "accent" }) {
+  const color = tone === "bull" ? "text-bull" : tone === "bear" ? "text-bear" : "text-ink";
+  return <div className="freyr-card flex min-h-[73px] min-w-0 flex-col items-center justify-center px-1.5 py-2.5 text-center sm:min-h-[91px]">
+    <div className={cn("text-[clamp(11px,3.2vw,15px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{value}</div>
+    <div className="mt-1 text-[9px] font-semibold uppercase leading-tight tracking-[0.075em] text-ink-secondary">{label}</div>
+  </div>;
+}
 
 function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
   const gradient = useId();
@@ -38,7 +46,7 @@ function Curve({ points, timezone }: { points: Point[]; timezone: string }) {
   const axisText = (value: number) => Math.abs(value) >= 1000 ? compact.format(value) : step < 1 ? Number(value.toFixed(2)).toString() : integer.format(value);
 
   return <section className="freyr-panel px-3.5 pt-3.5 pb-3 sm:px-5 sm:pt-4.5" aria-label="Profit and loss">
-    <div className="freyr-section-caption"><SectionLabel>Net P&L curve · Pips</SectionLabel><span className="text-[14px] font-semibold tabular-nums" style={{ color: tone }}>{last > 0 ? signedPips(selected?.value ?? total) : "—"}</span></div>
+    <div className="freyr-section-caption"><SectionLabel>Net P&L curve · Pips</SectionLabel><span className="text-[11px] font-semibold tabular-nums" style={{ color: tone }}>{last > 0 ? signedPips(selected?.value ?? total) : "—"}</span></div>
     {last < 1 ? <div className="flex min-h-[162px] items-center justify-center px-5 text-center text-[12px] text-ink-secondary">Record a trade to start the curve.</div> : <div className="mt-2">
       <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-pan-y rounded-lg" role="img" tabIndex={0} aria-label={`Cumulative journal profit and loss in pips, ending at ${signedPips(total)}. Use left and right arrows to inspect points.`}
         onPointerMove={(event) => {
@@ -164,7 +172,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
     {!entries && !error ? <PanelSkeleton rows={6} /> : invalidRange ? <ErrorBanner message="The end date must be on or after the start date." /> : entries && <>
       <section className="space-y-2.5" aria-label="Period performance">
         <SectionLabel>{mode === "all" ? "All history" : mode === "months" ? formatMonthLabel(monthValue) : mode === "weeks" ? weekLabel(weekValue) : "Custom period"}</SectionLabel>
-        <div className="grid grid-cols-3 gap-2"><KpiStat label="Win rate" value={winRate === null ? "0%" : String(winRate) + "%"} tone="accent" featured /><KpiStat label="Net P&L" value={signedPips(netPips)} tone={netPips < 0 ? "bear" : netPips > 0 ? "bull" : "neutral"} featured /><KpiStat label="Trades" value={completed.length} featured /></div>
+        <div className="grid grid-cols-3 gap-2"><HistoryStat label="Win rate" value={winRate === null ? "0%" : String(winRate) + "%"} tone="accent" /><HistoryStat label="Net P&L" value={signedPips(netPips)} tone={netPips < 0 ? "bear" : netPips > 0 ? "bull" : "neutral"} /><HistoryStat label="Trades" value={completed.length} /></div>
       </section>
       <Curve key={`${mode}-${monthValue}-${weekValue}-${from}-${to}`} points={points} timezone={timezone} />
       <section className="space-y-2.5" aria-label="Published ModFlow trades">
@@ -182,7 +190,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
             return <li key={entry.id} className="freyr-row flex items-start justify-between gap-2 p-3.5 sm:gap-3.5 sm:p-4">
               <span className={cn("grid size-9 shrink-0 place-items-center rounded-full border sm:size-10", positive ? "border-bull/30 bg-bull/8 text-bull" : negative ? "border-bear/30 bg-bear/8 text-bear" : "border-outline text-ink-secondary")}><Glyph size={16} aria-hidden="true" /></span>
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[14px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? label : signedPips(move)}</strong><span className="tabular-nums text-ink-secondary">{label}</span></p>
+                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[11px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? label : signedPips(move)}</strong><span className="tabular-nums text-ink-secondary">{label}</span></p>
                 <p className="mt-0.5 truncate text-[11px] text-ink-secondary" title={instrument(entry.symbol) + " · " + entry.strategyName}>{instrument(entry.symbol)} · {entry.strategyName}</p>
               </div>
               <div className="shrink-0 text-right"><time className="text-[11px] text-ink-secondary" dateTime={stamp} title={formatDateTime(stamp, timezone)}>{formatTimeAgo(stamp)}</time><p className="text-[10.5px] font-medium tabular-nums text-ink-tertiary">{instrument(entry.symbol)}</p></div>
