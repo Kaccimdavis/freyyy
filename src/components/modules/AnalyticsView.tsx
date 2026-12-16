@@ -179,9 +179,9 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
         <div className="grid grid-cols-3 gap-2"><HistoryStat label="Win rate" value={winRate === null ? "0%" : String(winRate) + "%"} tone="accent" /><HistoryStat label="Net P&L" value={signedPips(netPips)} tone={netPips < 0 ? "bear" : netPips > 0 ? "bull" : "neutral"} /><HistoryStat label="Trades" value={completed.length} /></div>
       </section>
       <Curve key={`${mode}-${monthValue}-${weekValue}-${from}-${to}`} points={points} timezone={timezone} />
-      <section className="space-y-2.5" aria-label="Published ModFlow trades">
-        <SectionLabel>Published signals</SectionLabel>
-        {filtered.length === 0 ? <EmptyState title="No published signals in this period" description="Published ModFlow signals will appear here." /> : <>
+      <section className="space-y-2.5" aria-label="Closed trades">
+        <SectionLabel>Closed trades</SectionLabel>
+        {filtered.length === 0 ? <EmptyState title="No closed trades in this period" description="Completed trades will appear here." /> : <>
           <ul className="space-y-2">{(showAll ? filtered : filtered.slice(0, 12)).map((entry) => {
             const move = signalPips(entry);
             const positive = move !== null && move > 0, negative = move !== null && move < 0;
@@ -191,18 +191,45 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
               : entry.status === "SL_HIT" ? "SL HIT"
               : entry.status === "EXPIRED" ? "EXPIRED"
               : entry.status === "ACTIVE" ? "ACTIVE" : "PENDING";
-            return <li key={entry.id} className="freyr-row flex items-start justify-between gap-2 p-3.5 sm:gap-3.5 sm:p-4">
-              <span className={cn("grid size-9 shrink-0 place-items-center rounded-full border sm:size-10", positive ? "border-bull/30 bg-bull/8 text-bull" : negative ? "border-bear/30 bg-bear/8 text-bear" : "border-outline text-ink-secondary")}><Glyph size={16} aria-hidden="true" /></span>
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]"><strong className={cn("font-semibold text-[11px] tabular-nums", positive ? "text-bull" : negative ? "text-bear" : "text-ink")}>{move === null ? label : signedPips(move)}</strong><span className="tabular-nums text-ink-secondary">{label}</span></p>
-                <p className="mt-0.5 truncate text-[11px] text-ink-secondary" title={instrument(entry.symbol) + " · " + entry.strategyName}>{instrument(entry.symbol)} · {entry.strategyName}</p>
-              </div>
-              <div className="shrink-0 text-right"><time className="text-[11px] text-ink-secondary" dateTime={stamp} title={formatDateTime(stamp, timezone)}>{formatTimeAgo(stamp)}</time><p className="text-[10.5px] font-medium tabular-nums text-ink-tertiary">{instrument(entry.symbol)}</p></div>
+            return <li key={entry.id}>
+              <button type="button" onClick={() => setSelectedTrade(entry)} aria-label={"View " + label + " details for " + instrument(entry.symbol) + " " + entry.direction}
+                className="freyr-row flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-hover sm:gap-3.5 sm:p-4">
+                <span className={cn("grid size-9 shrink-0 place-items-center rounded-full border sm:size-10", positive ? "border-bull/30 bg-bull/8 text-bull" : negative ? "border-bear/30 bg-bear/8 text-bear" : "border-outline text-ink-secondary")}><Glyph size={16} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2"><strong className="truncate text-[12px] font-semibold text-ink">{label === "SL HIT" ? "Stop loss" : "Take profit"} — {instrument(entry.symbol)} {entry.direction}</strong><time className="shrink-0 text-[10px] text-ink-secondary" dateTime={stamp}>{formatTimeAgo(stamp)}</time></span>
+                  <span className="mt-1 block truncate text-[11px] text-ink-secondary">{label === "SL HIT" ? "Position stopped out" : "Target reached"} · {move === null ? "—" : signedPips(move)}</span>
+                  <span className="mt-1 block font-mono text-[10px] text-ink-tertiary">{entry.direction} entry {entry.entryPrice.toFixed(2)} · {formatDateTime(stamp, timezone, { short: true })}</span>
+                </span>
+              </button>
             </li>;
           })}</ul>
           {filtered.length > 12 && !showAll && <Button variant="secondary" size="sm" onClick={() => setShowAll(true)}>Show all trades</Button>}
         </>}
       </section>
     </>}
+    <ModalSheet open={!!selectedTrade} onClose={() => setSelectedTrade(null)}
+      title={selectedTrade ? (selectedTrade.status === "SL_HIT" ? "Stop loss" : "Take profit") + " · " + instrument(selectedTrade.symbol) + " " + selectedTrade.direction : "Trade details"}
+      subtitle={selectedTrade?.closedAt ? "Closed " + formatDateTime(selectedTrade.closedAt, timezone) : undefined}>
+      {selectedTrade && (() => {
+        const result = signalPips(selectedTrade) ?? 0;
+        const exit = signalExitPrice(selectedTrade);
+        const fields: Array<[string, string]> = [
+          ["Entry", selectedTrade.entryPrice.toFixed(2)],
+          ["Stop loss", selectedTrade.stopLoss.toFixed(2)],
+          ["Take profit", selectedTrade.takeProfit.toFixed(2)],
+          ["Exit price", exit.toFixed(2)],
+          ["Result", selectedTrade.status === "SL_HIT" ? "Stop loss" : "Take profit"],
+          ["Net pips", signedPips(result)],
+          ["Opened", formatDateTime(selectedTrade.publishedAt, timezone)],
+          ["Closed", selectedTrade.closedAt ? formatDateTime(selectedTrade.closedAt, timezone) : "—"],
+        ];
+        return <div className="grid grid-cols-2 gap-3">
+          {fields.map(([label, value]) => <div key={label} className="rounded-xl border border-ink/[0.08] bg-inset px-3 py-2.5">
+            <p className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">{label}</p>
+            <p className="mt-1 break-words text-[12px] font-semibold tabular-nums text-ink">{value}</p>
+          </div>)}
+        </div>;
+      })()}
+    </ModalSheet>
   </div>;
 }
