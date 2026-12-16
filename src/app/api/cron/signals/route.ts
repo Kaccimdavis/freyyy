@@ -63,7 +63,6 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       .filter((row) =>
         row.direction === direction &&
         event.timestamp_ms >= row.publishedAt.getTime() - 30_000 &&
-        event.timestamp_ms - row.publishedAt.getTime() <= 24 * 60 * 60_000 &&
         Math.abs(row.entryPrice - entryPrice) <= 0.1
       )
       .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())[0];
