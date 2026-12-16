@@ -43,11 +43,30 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     const entryPrice = Number(trade.entry_price);
     const direction = trade.direction === "buy" ? "BUY" : trade.direction === "sell" ? "SELL" : null;
     if (!direction || !Number.isFinite(entryTime) || entryTime <= 0 || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
-    return candidates.find((row) =>
-      row.direction === direction &&
-      Math.abs(row.publishedAt.getTime() - entryTime) <= 120_000 &&
-      Math.abs(row.entryPrice - entryPrice) <= 0.1
-    );
+    return candidates
+      .filter((row) =>
+        row.direction === direction &&
+        entryTime >= row.publishedAt.getTime() - 30_000 &&
+        entryTime <= row.publishedAt.getTime() + 3 * 60 * 60_000 &&
+        Math.abs(row.entryPrice - entryPrice) <= 0.1
+      )
+      .sort((a, b) =>
+        Math.abs(a.publishedAt.getTime() - entryTime) - Math.abs(b.publishedAt.getTime() - entryTime)
+      )[0];
+  };
+
+  const matchExitEvent = (event: (typeof snapshot.signals)[number]) => {
+    const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
+    const entryPrice = Number(event.entry_price);
+    if (!direction || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
+    return candidates
+      .filter((row) =>
+        row.direction === direction &&
+        event.timestamp_ms >= row.publishedAt.getTime() - 30_000 &&
+        event.timestamp_ms - row.publishedAt.getTime() <= 24 * 60 * 60_000 &&
+        Math.abs(row.entryPrice - entryPrice) <= 0.1
+      )
+      .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())[0];
   };
 
   const applyTradePhase = async (trade: Record<string, unknown> | null | undefined, eventNote?: string) => {
@@ -90,7 +109,9 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
         eventType: lifecycleEventType,
         previousStatus: current.status,
         newStatus: targetStatus,
-        observedPrice: Number(trade?.exit_price ?? trade?.entry_price) || null,
+        observedPrice: Number(trade?.exit_price) ||
+          (targetStatus === "TP_HIT" ? Number(trade?.take_profit ?? matched.takeProfit) :
+            targetStatus === "SL_HIT" ? Number(trade?.stop_loss ?? matched.stopLoss) : null),
         note: lifecycleNote,
       });
       if (targetStatus === "TP_HIT" || targetStatus === "SL_HIT") {
@@ -112,9 +133,51 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     updated++;
   };
 
+  const applyExitEvent = async (event: (typeof snapshot.signals)[number]) => {
+    const note = String(event.notes ?? "");
+    const targetStatus = note.startsWith("TAKE_PROFIT_HIT") ? "TP_HIT"
+      : note.startsWith("STOP_LOSS_HIT") || note.startsWith("MANAGED_STOP_HIT") ? "SL_HIT"
+      : null;
+    if (event.action !== "exit" || !targetStatus) return;
+    const matched = matchExitEvent(event);
+    if (!matched || ["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(statusById.get(matched.id) ?? matched.status)) return;
+    const exitPrice = Number(event.active_trade?.exit_price ?? event.observed_price) ||
+      (targetStatus === "TP_HIT" ? matched.takeProfit : Number(event.active_trade?.stop_loss) || matched.stopLoss);
+    await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(signals)
+        .where(and(eq(signals.id, matched.id), eq(signals.userId, userId))).for("update");
+      if (!current || ["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(current.status)) return;
+      await tx.update(signals).set({ status: targetStatus, closedAt: new Date(event.timestamp_ms) })
+        .where(eq(signals.id, matched.id));
+      await tx.insert(signalEvents).values({
+        signalId: matched.id,
+        eventType: targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : "MODFLOW_SL_HIT",
+        previousStatus: current.status,
+        newStatus: targetStatus,
+        observedPrice: exitPrice,
+        note: targetStatus === "TP_HIT"
+          ? "ModFlow confirmed that Take Profit was hit."
+          : "ModFlow confirmed that Stop Loss was hit.",
+      });
+      const [owner] = await tx.select({ prefs: users.notificationPrefs })
+        .from(users).where(eq(users.id, userId)).limit(1);
+      if (owner?.prefs.slTpHits) await tx.insert(alerts).values({
+        userId,
+        category: "SL_TP",
+        severity: targetStatus === "SL_HIT" ? "WARNING" : "INFO",
+        symbol: "XAUUSD",
+        title: targetStatus === "TP_HIT" ? "Take Profit hit" : "Stop Loss hit",
+        message: targetStatus === "TP_HIT" ? "ModFlow confirmed that Take Profit was hit." : "ModFlow confirmed that Stop Loss was hit.",
+      });
+    });
+    statusById.set(matched.id, targetStatus);
+    updated++;
+  };
+
   // Persisted event snapshots make lifecycle recovery work even after a ModFlow restart.
   for (const event of snapshot.signals) {
     await applyTradePhase(event.active_trade, event.notes);
+    await applyExitEvent(event);
     if (!["break_even", "trail", "exit_warning", "exit", "milestone"].includes(event.action)) continue;
     const trade = event.active_trade;
     const matched = matchTrade(trade);
