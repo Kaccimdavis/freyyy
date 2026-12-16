@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Button, cleanCopy, DirectionBadge, ErrorBanner, ModalSheet, PageHero, SectionLabel, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, statusLabel, type SignalStatus } from "@/lib/signal-policy";
-import { summarizePerformance, type PerformanceEntry } from "@/lib/performance";
 import { getInstrument } from "@/lib/market-data";
 import { MarketWatch, type MarketPulse } from "./MarketWatch";
 
@@ -88,33 +87,50 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
   const [loadError, setLoadError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [journal, setJournal] = useState<{ entries: PerformanceEntry[]; desk: boolean }>();
-  const [performanceError, setPerformanceError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/journal?view=performance", { cache: "no-store", signal: controller.signal }).then(async (response) => {
-      if (!response.ok) throw new Error();
-      const result: { entries: PerformanceEntry[]; desk: boolean } = await response.json();
-      if (!controller.signal.aborted) { setJournal(result); setPerformanceError(false); }
-    }).catch(() => { if (!controller.signal.aborted) setPerformanceError(true); });
-    return () => controller.abort();
-  }, [revision]);
-  const performance = useMemo(() => {
-    if (!journal) return undefined;
-    const entries = journal.entries;
-    const summary = summarizePerformance(entries);
-    const netPips = entries.reduce((total, trade) => {
-      const pipSize = getInstrument(trade.symbol).pipSize;
-      const priceMove = trade.direction.toUpperCase() === "SELL"
-        ? trade.entryPrice - trade.exitPrice
-        : trade.exitPrice - trade.entryPrice;
-      return total + priceMove / pipSize;
+  const completedSignals = useMemo(() => (data?.signals ?? []).filter((signal) =>
+    !signal.example &&
+    signal.managedBy === "MODFLOW" &&
+    ["TP_HIT", "TP2_REACHED", "SL_HIT"].includes(signal.status) &&
+    Boolean(signal.closedAt)
+  ), [data]);
+  const monthlyPerformance = useMemo(() => {
+    if (!data) return undefined;
+    const monthKey = (value: string | number | Date) => {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        year: "numeric", month: "2-digit", timeZone: timezone,
+      }).formatToParts(new Date(value));
+      return parts.find((part) => part.type === "year")?.value + "-" +
+        parts.find((part) => part.type === "month")?.value;
+    };
+    const currentMonth = monthKey(now);
+    const monthTrades = completedSignals.filter((signal) =>
+      new Date(signal.closedAt!).getTime() >= SIGNAL_WIN_RATE_RESET_AT &&
+      monthKey(signal.closedAt!) === currentMonth
+    );
+    const wins = monthTrades.filter((signal) => ["TP_HIT", "TP2_REACHED"].includes(signal.status)).length;
+    const netPips = monthTrades.reduce((total, signal) => {
+      const exitEvent = [...signal.events].reverse().find((event) =>
+        event.eventType === "MODFLOW_TP_HIT" || event.eventType === "MODFLOW_SL_HIT"
+      );
+      const fallbackExit = signal.status === "SL_HIT" ? signal.stopLoss : signal.takeProfit;
+      const exitPrice = exitEvent?.observedPrice && exitEvent.observedPrice > 0
+        ? exitEvent.observedPrice
+        : fallbackExit;
+      const pipSize = getInstrument(signal.symbol).pipSize;
+      const move = signal.direction === "SELL"
+        ? signal.entryPrice - exitPrice
+        : exitPrice - signal.entryPrice;
+      return total + move / pipSize;
     }, 0);
-    return { ...summary, netPips };
-  }, [journal]);
+    return {
+      winRate: monthTrades.length ? Math.round((wins / monthTrades.length) * 1000) / 10 : null,
+      netPips,
+      tradesToDate: completedSignals.length,
+    };
+  }, [data, completedSignals, now, timezone]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -135,17 +151,6 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
 
   const open = data?.signals.find((item) => isOpenSignal(item.status));
   const selected = data?.signals.find((item) => item.id === selectedId) ?? null;
-  const monthlySignalWinRate = useMemo(() => {
-    if (!data) return undefined;
-    const monthKey = (value: string | number) => {
-      const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: timezone }).formatToParts(new Date(value));
-      return parts.find((part) => part.type === "year")?.value + "-" + parts.find((part) => part.type === "month")?.value;
-    };
-    const currentMonth = monthKey(now);
-    const completed = data.signals.filter((signal) => !signal.example && signal.managedBy === "MODFLOW" && signal.closedAt && new Date(signal.closedAt).getTime() >= SIGNAL_WIN_RATE_RESET_AT && monthKey(signal.closedAt) === currentMonth && (["TP_HIT", "TP2_REACHED"].includes(signal.status) || signal.status === "SL_HIT"));
-    const wins = completed.filter((signal) => ["TP_HIT", "TP2_REACHED"].includes(signal.status)).length;
-    return completed.length ? Math.round((wins / completed.length) * 1000) / 10 : null;
-  }, [data, now, timezone]);
   const row = open;
 
   async function refresh() {
@@ -158,11 +163,10 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     <PageHero title="Freyr" actions={<button type="button" className="freyr-icon-button" aria-label="Refresh signals" title="Refresh signals and market cards" onClick={() => void refresh()} disabled={refreshing}><RefreshCw size={18} aria-hidden="true" /></button>} />
     <section className="space-y-2.5" aria-label="Trading performance">
       <div className="grid grid-cols-3 gap-2">
-        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={monthlySignalWinRate === undefined ? <span aria-label="Loading monthly win rate" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" /> : monthlySignalWinRate === null ? "0%" : `${monthlySignalWinRate}%`} tone="accent" />
-        <SummaryStat label="Performance" value={performance ? compactPips(performance.netPips) : performanceError ? "—" : <span aria-label="Loading performance" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone={performance?.netPips ? performance.netPips > 0 ? "bull" : "bear" : "neutral"} />
-        <SummaryStat label="Trades to date" value={performance?.trades ?? (performanceError ? "—" : <span aria-label="Loading trade count" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />)} />
+        <SummaryStat label={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: timezone }).format(new Date(now))} value={monthlyPerformance === undefined ? <span aria-label="Loading monthly win rate" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" /> : monthlyPerformance.winRate === null ? "0%" : `${monthlyPerformance.winRate}%`} tone="accent" />
+        <SummaryStat label="Performance" value={monthlyPerformance ? compactPips(monthlyPerformance.netPips) : <span aria-label="Loading performance" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} tone={monthlyPerformance?.netPips ? monthlyPerformance.netPips > 0 ? "bull" : "bear" : "neutral"} />
+        <SummaryStat label="Trades to date" value={monthlyPerformance?.tradesToDate ?? <span aria-label="Loading trade count" className="block h-6 w-14 animate-pulse rounded-md bg-ink/[0.08]" />} />
       </div>
-      {performanceError && <p className="text-[11.5px] text-ink-secondary">Journal totals are unavailable.</p>}
     </section>
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
     {row && <CurrentSignal signal={row} timezone={timezone} onOpen={() => setSelectedId(row.id)} />}
