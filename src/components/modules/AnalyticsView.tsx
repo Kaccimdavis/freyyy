@@ -5,9 +5,9 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { Button, EmptyState, ErrorBanner, INPUT_CLS, ModalSheet, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
 import { calendarDay, mondayOf, weekLabel } from "@/lib/performance";
 
-type Period = "months" | "weeks" | "custom";
+type Period = "all" | "months" | "weeks" | "custom";
 type Point = { time: string | null; value: number };
-const PERIODS: Array<{ value: Period; label: string }> = [{ value: "months", label: "Months" }, { value: "weeks", label: "Weeks" }, { value: "custom", label: "Custom" }];
+const PERIODS: Array<{ value: Period; label: string }> = [{ value: "all", label: "All" }, { value: "months", label: "Months" }, { value: "weeks", label: "Weeks" }, { value: "custom", label: "Custom" }];
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const pips: Record<string, number> = { XAUUSD: .1, XAUFUT: .1, BTCUSD: 1, ETHUSD: .1, SOLUSD: .01, XRPUSD: .0001, EURUSD: .0001, GBPUSD: .0001, USDJPY: .01, US500: .25, NAS100: .25, US30: 1, DXY: .01 };
@@ -133,7 +133,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
   const monthValue = months.includes(month) ? month : dated[0]?.day.slice(0, 7) ?? months[0];
   const weekValue = weeks.includes(week) ? week : dated[0] ? mondayOf(dated[0].day) : weeks[0];
   const invalidRange = mode === "custom" && !!from && !!to && from > to;
-  const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry).filter((entry) => completedStatus(entry.status)), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
+  const filtered = useMemo(() => invalidRange ? [] : dated.filter(({ day }) => mode === "all" ? true : mode === "months" ? day.startsWith(monthValue) : mode === "weeks" ? mondayOf(day) === weekValue : (!from || day >= from) && (!to || day <= to)).map(({ entry }) => entry).filter((entry) => completedStatus(entry.status)), [dated, invalidRange, mode, monthValue, weekValue, from, to]);
   const completed = useMemo(() => filtered.filter((entry) => completedStatus(entry.status)), [filtered]);
   const wins = completed.filter((entry) => ["TP_HIT", "TP2_REACHED"].includes(entry.status)).length;
   const losses = completed.filter((entry) => entry.status === "SL_HIT").length;
