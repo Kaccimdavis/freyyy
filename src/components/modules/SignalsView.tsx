@@ -32,7 +32,7 @@ function SummaryStat({ label, value, tone = "neutral" }: { label: string; value:
   return <div className="min-w-0 space-y-1.5">
     <p className="truncate text-center text-[9px] font-semibold uppercase leading-tight tracking-[0.075em] text-ink-secondary sm:text-[10px]">{label}</p>
     <div className="freyr-card flex min-h-[73px] min-w-0 flex-col items-center justify-center px-1.5 py-2.5 text-center sm:min-h-[91px]">
-      <div className={cn("text-[clamp(17px,5.6vw,27px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{value}</div>
+      <div className={cn("text-[clamp(12px,3.8vw,18px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{value}</div>
     </div>
   </div>;
 }
@@ -169,6 +169,21 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
     </section>
     {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
     {row && <CurrentSignal signal={row} timezone={timezone} onOpen={() => setSelectedId(row.id)} />}
+    {completedSignals.length > 0 && <section className="space-y-2.5" aria-label="Closed signals">
+      <div className="flex items-center justify-between"><SectionLabel>Closed signals</SectionLabel><span className="text-[10px] tabular-nums text-ink-tertiary">{completedSignals.length}</span></div>
+      <div className="space-y-2">
+        {completedSignals.map((signal) => {
+          const outcome = signal.status === "SL_HIT" ? "Stop loss hit" : "Take profit hit";
+          const exitEvent = signal.events.find((event) => event.eventType === "MODFLOW_TP_HIT" || event.eventType === "MODFLOW_SL_HIT");
+          const exitPrice = exitEvent?.observedPrice && exitEvent.observedPrice > 0 ? exitEvent.observedPrice : signal.status === "SL_HIT" ? signal.stopLoss : signal.takeProfit;
+          const pips = (signal.direction === "SELL" ? signal.entryPrice - exitPrice : exitPrice - signal.entryPrice) / getInstrument(signal.symbol).pipSize;
+          return <button key={signal.id} type="button" onClick={() => setSelectedId(signal.id)} className="freyr-panel flex w-full items-center justify-between gap-3 p-3 text-left transition hover:border-ink/25">
+            <span className="min-w-0"><span className="flex items-center gap-2"><strong className="text-[13px] text-ink">{marketName(signal.symbol)[0]}</strong><DirectionBadge direction={signal.direction} /></span><span className="mt-1 block text-[11px] text-ink-secondary">{outcome} · {formatDateTime(signal.closedAt!, timezone, { short: true })}</span></span>
+            <span className={cn("shrink-0 text-[12px] font-semibold tabular-nums", pips >= 0 ? "text-bull" : "text-bear")}>{compactPips(pips)} pips <ArrowUpRight className="ml-1 inline" size={12} /></span>
+          </button>;
+        })}
+      </div>
+    </section>}
     {!row && !loadError && <section className="freyr-signal-empty" aria-label="Signal availability">
       {!data ? <div role="status" aria-label="Loading signals" className="w-full space-y-3"><div className="h-4 w-36 animate-pulse rounded bg-ink/[0.08]" /><div className="grid grid-cols-3 gap-2"><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /><div className="h-14 animate-pulse rounded-xl bg-ink/[0.06]" /></div><div className="h-9 w-40 animate-pulse rounded-xl bg-ink/[0.07]" /></div> : <>
         <p><strong className="font-semibold text-ink">No active signal.</strong> ModFlow continues scanning for qualified setups.</p>
@@ -182,7 +197,7 @@ export function SignalsView({ timezone, monitorTick, gold, onMarkets }: { timezo
         <div className="flex items-center justify-between gap-2"><SignalStatusBadge status={selected.status} /><DirectionBadge direction={selected.direction} /></div>
         <PriceLevels signal={selected} />
         <dl className="divide-y divide-ink/[0.07] text-[12.5px]">
-          {[ ["Published", formatDateTime(selected.publishedAt, timezone)], ["Engine", "ModFlow"] ].map(([label, value]) => (
+          {[ ["Published", formatDateTime(selected.publishedAt, timezone)], ["Closed", selected.closedAt ? formatDateTime(selected.closedAt, timezone) : "—"], ["Outcome", statusLabel[selected.status] ?? selected.status], ["Engine", "ModFlow"] ].map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3 py-2"><dt className="text-ink-secondary">{label}</dt><dd className="text-right tabular-nums text-ink">{value}</dd></div>
           ))}
         </dl>
