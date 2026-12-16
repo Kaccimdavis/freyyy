@@ -430,7 +430,17 @@ export async function GET(req: NextRequest) {
               eq(signals.userId, user.id),
               eq(signals.fingerprint, fingerprint),
             )).limit(1);
-            if (existing) return null;
+            if (existing) return { kind: "duplicate" as const };
+
+            // A user may have only one unresolved XAUUSD signal at a time.
+            // Lock the row so concurrent scans cannot publish a second entry
+            // while the first signal is still pending or active in Freyr.
+            const [unresolved] = await tx.select({ id: signals.id }).from(signals).where(and(
+              eq(signals.userId, user.id),
+              eq(signals.symbol, "XAUUSD"),
+              inArray(signals.status, ["PENDING", "ACTIVE", "TP1_REACHED"]),
+            )).for("update").limit(1);
+            if (unresolved) return { kind: "blocked" as const };
 
             const confirmations = event.signals.map((item) =>
               `${String(item.signal_type).replaceAll("_", " ")} · ${Number(item.strength).toFixed(0)}% · ${Number(item.price_level).toFixed(2)}`
@@ -472,13 +482,15 @@ export async function GET(req: NextRequest) {
               title: "New live signal",
               message: "Open the app for entry, Stop Loss, and Take Profit.",
             });
-            return created;
+            return { kind: "created" as const, signal: created };
           });
-          if (result) {
+          if (result?.kind === "created") {
             published++;
             const immediateDelivery = await deliverPendingSignalPushes(user.id);
             pushDelivered += immediateDelivery.sent;
             pushFailed += immediateDelivery.failed;
+          } else if (result?.kind === "blocked") {
+            countReason(rejected, "UNRESOLVED_SIGNAL_BLOCKED");
           } else {
             countReason(rejected, "DUPLICATE_MODFLOW_EVENT");
           }
