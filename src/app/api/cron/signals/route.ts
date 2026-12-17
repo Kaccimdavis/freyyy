@@ -112,36 +112,33 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
       if (["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(current.status)) return;
       await tx.update(signals).set({
         status: targetStatus,
-        closedAt: ["EXPIRED", "TP_HIT", "SL_HIT"].includes(targetStatus) ? new Date() : null,
+        closedAt: ["EXPIRED", "SL_HIT"].includes(targetStatus) ? new Date() : null,
       }).where(eq(signals.id, matched.id));
-      const lifecycleEventType = targetStatus === "TP_HIT" ? "MODFLOW_TP_HIT" : targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "EXPIRED" ? "MODFLOW_EXPIRED" : "MODFLOW_ENTRY_CONFIRMED";
+      const lifecycleEventType = targetStatus === "SL_HIT" ? "MODFLOW_SL_HIT" : targetStatus === "EXPIRED" ? "MODFLOW_EXPIRED" : "MODFLOW_ENTRY_CONFIRMED";
       const lifecycleNote = targetStatus === "EXPIRED"
         ? "ModFlow explicitly expired this published setup."
-        : targetStatus === "TP_HIT"
-          ? "ModFlow confirmed that Take Profit was hit."
-          : targetStatus === "SL_HIT"
-            ? "ModFlow confirmed that Stop Loss was hit."
-            : "ModFlow confirmed the entry and now owns all trade management.";
+        : targetStatus === "SL_HIT"
+          ? "ModFlow confirmed that Stop Loss was hit."
+          : "ModFlow confirmed the entry and now owns all trade management.";
       await tx.insert(signalEvents).values({
         signalId: matched.id,
         eventType: lifecycleEventType,
         previousStatus: current.status,
         newStatus: targetStatus,
         observedPrice: Number(trade?.exit_price) ||
-          (targetStatus === "TP_HIT" ? Number(trade?.take_profit ?? matched.takeProfit) :
-            targetStatus === "SL_HIT" ? Number(trade?.stop_loss ?? matched.stopLoss) : null),
+          (targetStatus === "SL_HIT" ? Number(trade?.stop_loss ?? matched.stopLoss) : null),
         note: lifecycleNote,
       });
-      if (targetStatus === "TP_HIT" || targetStatus === "SL_HIT") {
+      if (targetStatus === "SL_HIT") {
         const [owner] = await tx.select({ prefs: users.notificationPrefs })
           .from(users).where(eq(users.id, userId)).limit(1);
         if (owner?.prefs.slTpHits) {
           await tx.insert(alerts).values({
             userId,
             category: "SL_TP",
-            severity: targetStatus === "SL_HIT" ? "WARNING" : "INFO",
+            severity: "WARNING",
             symbol: "XAUUSD",
-            title: targetStatus === "TP_HIT" ? "Take Profit hit" : "Stop Loss hit",
+            title: "Stop Loss hit",
             message: lifecycleNote,
           });
         }
