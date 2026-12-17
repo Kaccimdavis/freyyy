@@ -377,7 +377,7 @@ export function OdometerValue({ value, className }: { value: string | number; cl
   return (
     <span className={cn("freyr-odometer", className)} aria-label={text}>
       {Array.from(text).map((char, index) => {
-        if (!/\\d/.test(char)) return <span className="freyr-odometer-static" key={index}>{char}</span>;
+        if (!/\d/.test(char)) return <span className="freyr-odometer-static" key={index}>{char}</span>;
         return (
           <span className="freyr-odometer-digit" key={index} aria-hidden="true">
             <span className="freyr-odometer-wheel" style={{ transform: `translateY(-${Number(char)}em)` }}>
