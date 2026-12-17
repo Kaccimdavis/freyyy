@@ -372,6 +372,24 @@ export function Switch({
   );
 }
 
+export function OdometerValue({ value, className }: { value: string | number; className?: string }) {
+  const text = String(value);
+  return (
+    <span className={cn("freyr-odometer", className)} aria-label={text}>
+      {Array.from(text).map((char, index) => {
+        if (!/\\d/.test(char)) return <span className="freyr-odometer-static" key={index}>{char}</span>;
+        return (
+          <span className="freyr-odometer-digit" key={index} aria-hidden="true">
+            <span className="freyr-odometer-wheel" style={{ transform: `translateY(-${Number(char)}em)` }}>
+              {Array.from({ length: 10 }, (_, digit) => <span key={digit}>{digit}</span>)}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export function KpiStat({
   label,
   value,
@@ -392,7 +410,7 @@ export function KpiStat({
   return (
     <div className={cn("freyr-card flex min-w-0 flex-col items-center justify-center text-center", featured ? "min-h-[73px] px-1.5 py-2.5 sm:min-h-[91px]" : compact ? "px-2 py-2.5" : "px-2.5 py-3.5")}>
       <div className={cn("font-semibold tracking-[-0.03em] tabular-nums", featured ? "text-[clamp(17px,5.6vw,27px)] leading-tight tracking-[-0.04em]" : compact ? "text-[16px]" : "text-[22px]", color)}>
-        {value}
+        {typeof value === "string" || typeof value === "number" ? <OdometerValue value={value} /> : value}
       </div>
       <div className={cn("mt-1 text-[9.5px] font-semibold leading-tight tracking-[0.075em] text-ink-secondary uppercase", featured && "sm:mt-1.5 sm:text-[10.5px]")}>{label}</div>
       {sub && <div className="mt-0.5 max-w-full truncate text-[10px] text-ink-tertiary">{sub}</div>}
