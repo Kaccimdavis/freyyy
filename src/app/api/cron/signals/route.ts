@@ -62,18 +62,28 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
   };
 
   const matchExitEvent = (event: (typeof snapshot.signals)[number]) => {
+    const trade = event.active_trade;
+    if (!trade || String(trade.phase ?? "").toLowerCase() !== "closed") return undefined;
     const direction = event.direction === "buy" ? "BUY" : event.direction === "sell" ? "SELL" : null;
     const entryPrice = Number(event.entry_price);
-    if (!direction || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
+    const entryTime = Number(trade.entry_time_ms);
+    const tradeTarget = Number(trade.take_profit);
+    if (
+      !direction || !Number.isFinite(entryPrice) || entryPrice <= 0 ||
+      !Number.isFinite(entryTime) || entryTime <= 0 ||
+      !Number.isFinite(tradeTarget) || tradeTarget <= 0
+    ) return undefined;
     return candidates
       .filter((row) =>
         row.direction === direction &&
-        event.timestamp_ms >= row.publishedAt.getTime() - 30_000 &&
-        event.timestamp_ms <= row.publishedAt.getTime() + 3 * 60 * 60_000 &&
-        Math.abs(row.entryPrice - entryPrice) <= 0.1 &&
-        Math.abs(row.takeProfit - Number(event.active_trade?.take_profit ?? row.takeProfit)) <= 0.1
+        entryTime >= row.publishedAt.getTime() - 30_000 &&
+        entryTime <= row.publishedAt.getTime() + 3 * 60 * 60_000 &&
+        Math.abs(row.entryPrice - entryPrice) <= 0.05 &&
+        Math.abs(row.takeProfit - tradeTarget) <= 0.01
       )
-      .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())[0];
+      .sort((a, b) =>
+        Math.abs(a.publishedAt.getTime() - entryTime) - Math.abs(b.publishedAt.getTime() - entryTime)
+      )[0];
   };
 
   const applyTradePhase = async (trade: Record<string, unknown> | null | undefined, eventNote?: string) => {
@@ -89,9 +99,10 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     const tpPriceConfirmed = Number.isFinite(reportedExitPrice) && reportedExitPrice > 0 &&
       Number.isFinite(reportedTarget) && reportedTarget > 0 &&
       (matched.direction === "BUY" ? reportedExitPrice >= reportedTarget : reportedExitPrice <= reportedTarget);
-    const targetStatus = phase === "closed" && tradeNote.startsWith("TAKE_PROFIT_HIT") && tpPriceConfirmed
-      ? "TP_HIT"
-      : phase === "closed" && (tradeNote.startsWith("STOP_LOSS_HIT") || tradeNote.startsWith("MANAGED_STOP_HIT"))
+    // TP is finalized only by the dedicated exit-event path below. A persisted
+    // phase snapshot alone is not sufficient evidence that this published target
+    // was reached; snapshots can be stale or belong to a different lifecycle.
+    const targetStatus = phase === "closed" && (tradeNote.startsWith("STOP_LOSS_HIT") || tradeNote.startsWith("MANAGED_STOP_HIT"))
         ? "SL_HIT"
         : phase === "expired" || tradeNote.startsWith("EXPIRED") || tradeNote.startsWith("PENDING_EXPIRED")
           ? "EXPIRED"
@@ -153,13 +164,17 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     if (event.action !== "exit" || !targetStatus) return;
     const matched = matchExitEvent(event);
     if (!matched || ["TP_HIT", "SL_HIT", "EXPIRED", "INVALIDATED", "CLOSED"].includes(statusById.get(matched.id) ?? matched.status)) return;
-    const exitPrice = Number(event.active_trade?.exit_price ?? event.observed_price);
-    // Never mark a published signal as TP-hit from a generic/stale exit event.
-    // The observed exit price must actually cross this exact signal's published TP.
-    if (targetStatus === "TP_HIT" && (
+    // observed_price is populated directly from the live tick that triggered
+    // check_price_exit. Do not fall back to a persisted exit_price or signal level.
+    const exitPrice = Number(event.observed_price);
+    const tradeTarget = Number(event.active_trade?.take_profit);
+    const tradeExit = Number(event.active_trade?.exit_price);
+    if (
       !Number.isFinite(exitPrice) || exitPrice <= 0 ||
+      !Number.isFinite(tradeTarget) || Math.abs(tradeTarget - matched.takeProfit) > 0.01 ||
+      !Number.isFinite(tradeExit) || Math.abs(tradeExit - exitPrice) > 0.01 ||
       (matched.direction === "BUY" ? exitPrice < matched.takeProfit : exitPrice > matched.takeProfit)
-    )) return;
+    ) return;
     if (targetStatus === "SL_HIT" && (!Number.isFinite(exitPrice) || exitPrice <= 0)) return;
     await db.transaction(async (tx) => {
       const [current] = await tx.select().from(signals)
