@@ -191,7 +191,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
               : entry.status === "SL_HIT" ? "SL HIT"
               : entry.status === "EXPIRED" ? "EXPIRED"
               : entry.status === "ACTIVE" ? "ACTIVE" : "PENDING";
-            const shareText = `Freyr trade result: ${instrument(entry.symbol)} ${entry.direction} · Entry ${entry.entryPrice.toFixed(2)} · ${signedPips(move ?? 0)}`;
+            const shareText = `Freyr trade result: ${instrument(entry.symbol)} ${entry.direction} · Entry $<OdometerValue value={entry.entryPrice.toFixed(2)} /> · ${signedPips(move ?? 0)}`;
             return <li key={entry.id}>
               <article className="freyr-panel overflow-hidden p-2.5 sm:p-3">
                 <button type="button" onClick={() => setSelectedTrade(entry)}
@@ -206,7 +206,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
                       entry.direction === "BUY" ? "border-bull/30 bg-bull/10 text-bull" : "border-bear/30 bg-bear/10 text-bear")}>{entry.direction}</span>
                   </span>
                   <span className="mt-2.5 flex items-center justify-between gap-2">
-                    <span className="min-w-0 text-[11px] text-ink-secondary">Entry <strong className="font-mono font-semibold text-ink">{entry.entryPrice.toFixed(2)}</strong></span>
+                    <span className="min-w-0 text-[11px] text-ink-secondary">Entry <strong className="font-mono font-semibold text-ink"><OdometerValue value={entry.entryPrice.toFixed(2)} /></strong></span>
                     <span className={cn("shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tabular-nums",
                       positive ? "border-bull/30 bg-bull/10 text-bull" : negative ? "border-bear/30 bg-bear/10 text-bear" : "border-outline text-ink-secondary")}>
                       {move === null ? "—" : signedPips(move)}
@@ -252,7 +252,7 @@ export function AnalyticsView({ timezone, navigation }: { timezone: string; navi
         return <div className="grid grid-cols-2 gap-3">
           {fields.map(([label, value]) => <div key={label} className="rounded-xl border border-ink/[0.08] bg-inset px-3 py-2.5">
             <p className="text-[9px] font-semibold uppercase tracking-wider text-ink-tertiary">{label}</p>
-            <p className="mt-1 break-words text-[12px] font-semibold tabular-nums text-ink">{value}</p>
+            <p className="mt-1 break-words text-[12px] font-semibold tabular-nums text-ink"><OdometerValue value={value} /></p>
           </div>)}
         </div>;
       })()}
