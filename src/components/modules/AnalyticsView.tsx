@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import { Button, EmptyState, ErrorBanner, INPUT_CLS, ModalSheet, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, EmptyState, ErrorBanner, INPUT_CLS, ModalSheet, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatDateTime, formatMonthLabel, formatTimeAgo, OdometerValue } from "@/components/ui/primitives";
 import { calendarDay, mondayOf, weekLabel } from "@/lib/performance";
 
 type Period = "all" | "months" | "weeks" | "custom";
@@ -17,7 +17,7 @@ const signedPips = (value: number) => value === 0 ? "0" : `${value > 0 ? "+" : "
 function HistoryStat({ label, value, tone = "neutral" }: { label: string; value: ReactNode; tone?: "neutral" | "bull" | "bear" | "accent" }) {
   const color = tone === "bull" ? "text-bull" : tone === "bear" ? "text-bear" : "text-ink";
   return <div className="freyr-card flex min-h-[73px] min-w-0 flex-col items-center justify-center px-1.5 py-2.5 text-center sm:min-h-[91px]">
-    <div className={cn("text-[clamp(11px,3.2vw,15px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{value}</div>
+    <div className={cn("text-[clamp(11px,3.2vw,15px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{typeof value === "string" || typeof value === "number" ? <OdometerValue value={value} /> : value}</div>
     <div className="mt-1 text-[9px] font-semibold uppercase leading-tight tracking-[0.075em] text-ink-secondary">{label}</div>
   </div>;
 }
