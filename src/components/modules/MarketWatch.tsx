@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DataStatusBadge, cn, formatPct, formatPrice } from "@/components/ui/primitives";
+import { DataStatusBadge, cn, formatPct, formatPrice, OdometerValue } from "@/components/ui/primitives";
 
 const MARKETS = [
   { symbol: "BTCUSD", label: "BTC/USD" },
@@ -127,7 +127,7 @@ export function MarketWatch({ gold, revision, onOpen }: { gold: MarketPulse; rev
                 : <span className="text-[8px] text-ink-secondary">—</span>}
             </span>
             <span className="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)_44px] items-center gap-1.5">
-              <span className="min-w-0 truncate text-[clamp(13px,3.2vw,17px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink">{formatPrice(item?.price, itemDigits)}</span>
+              <span className="min-w-0 truncate text-[clamp(13px,3.2vw,17px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-ink"><OdometerValue value={formatPrice(item?.price, itemDigits)} /></span>
               {itemPoints.length > 1
                 ? <svg viewBox="0 0 121 39" className="freyr-sparkline h-3 w-11 shrink-0" role="img" aria-label={`Recent ${market.label} prices`}><polyline points={itemLine} fill="none" stroke={itemRising ? "var(--freyr-positive)" : "var(--freyr-negative)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>
                 : <span className="h-3 w-11" />}
