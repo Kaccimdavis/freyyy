@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { Button, cleanCopy, DirectionBadge, ErrorBanner, ModalSheet, PageHero, SectionLabel, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo } from "@/components/ui/primitives";
+import { Button, cleanCopy, DirectionBadge, ErrorBanner, ModalSheet, PageHero, SectionLabel, SignalStatusBadge, cn, formatCurrency, formatDataStatus, formatDateTime, formatPrice, formatTimeAgo, OdometerValue } from "@/components/ui/primitives";
 import { isOpenSignal, isTargetHit, statusLabel, type SignalStatus } from "@/lib/signal-policy";
 import { getInstrument } from "@/lib/market-data";
 import { MarketWatch, type MarketPulse } from "./MarketWatch";
@@ -32,7 +32,7 @@ function SummaryStat({ label, value, tone = "neutral" }: { label: string; value:
   return <div className="min-w-0 space-y-1.5">
     <p className="truncate text-center text-[9px] font-semibold uppercase leading-tight tracking-[0.075em] text-ink-secondary sm:text-[10px]">{label}</p>
     <div className="freyr-card flex min-h-[73px] min-w-0 flex-col items-center justify-center px-1.5 py-2.5 text-center sm:min-h-[91px]">
-      <div className={cn("text-[clamp(12px,3.8vw,18px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{value}</div>
+      <div className={cn("text-[clamp(12px,3.8vw,18px)] font-semibold leading-tight tracking-[-0.04em] tabular-nums", color)}>{typeof value === "string" || typeof value === "number" ? <OdometerValue value={value} /> : value}</div>
     </div>
   </div>;
 }
