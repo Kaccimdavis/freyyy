@@ -18,6 +18,7 @@ import {
   DirectionBadge,
   ErrorBanner,
   ModalSheet,
+  OdometerValue,
   Panel,
   PanelSkeleton,
   SignalStatusBadge,
@@ -300,7 +301,7 @@ export function OverviewView({
                 </div>
                 <div className="mt-1.5 flex items-baseline gap-3">
                   <span className="font-mono text-[30px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
-                    {gPrice !== null ? `$${formatPrice(gPrice, 2)}` : "Unavailable"}
+                    {gPrice !== null ? <OdometerValue value={`${formatPrice(gPrice, 2)}`} /> : "Unavailable"}
                   </span>
                   {gChg !== null && (
                     <span
@@ -309,7 +310,7 @@ export function OverviewView({
                         up ? "text-bull" : "text-bear"
                       )}
                     >
-                      {gold.quote.change !== null && `${gold.quote.change >= 0 ? "+" : ""}${formatPrice(gold.quote.change, 2)} `}
+                      {gold.quote.change !== null && `${gold.quote.change >= 0 ? "+" : ""}$<OdometerValue value={formatPrice(gold.quote.change, 2)} /> `}
                       ({formatPct(gChg)})
                     </span>
                   )}
@@ -323,7 +324,7 @@ export function OverviewView({
                 <div>
                   <div className="text-[10px] font-sans text-ink-secondary uppercase">24h High / Low</div>
                   <div className="mt-0.5 text-ink">
-                    {formatPrice(gold.quote.high24h, 2)} / {formatPrice(gold.quote.low24h, 2)}
+                    <OdometerValue value={formatPrice(gold.quote.high24h, 2)} /> / <OdometerValue value={formatPrice(gold.quote.low24h, 2)} />
                   </div>
                 </div>
                 <div>
@@ -378,7 +379,7 @@ export function OverviewView({
                         </span>
                       </div>
                       <div className="font-mono text-[12px] text-ink tabular-nums">
-                        {formatPrice(t.price, t.decimals)}
+                        <OdometerValue value={formatPrice(t.price, t.decimals)} />
                       </div>
                     </div>
                     <span
@@ -424,15 +425,15 @@ export function OverviewView({
             <div className="mt-4 grid grid-cols-4 gap-2 font-mono text-[11px] tabular-nums">
               <div className="freyr-card px-2.5 py-2">
                 <div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Entry Ref</div>
-                <div className="mt-0.5 text-ink">{formatPrice(data.ai.entryPrice)}</div>
+                <div className="mt-0.5 text-ink"><OdometerValue value={formatPrice(data.ai.entryPrice)} /></div>
               </div>
               <div className="freyr-card px-2.5 py-2">
                 <div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Stop Loss</div>
-                <div className="mt-0.5 text-bear">{formatPrice(data.ai.stopLoss)}</div>
+                <div className="mt-0.5 text-bear"><OdometerValue value={formatPrice(data.ai.stopLoss)} /></div>
               </div>
               <div className="freyr-card px-2.5 py-2">
                 <div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Take profit</div>
-                <div className="mt-0.5 text-bull">{formatPrice(data.ai.takeProfit)}</div>
+                <div className="mt-0.5 text-bull"><OdometerValue value={formatPrice(data.ai.takeProfit)} /></div>
               </div>
               <div className="freyr-card px-2.5 py-2">
                 <div className="text-[9.5px] font-sans text-ink-tertiary uppercase">R:R</div>
@@ -507,8 +508,8 @@ export function OverviewView({
             {data.modflow.currentTrade ? (
               <div className="mt-3 grid grid-cols-3 gap-2 border-t border-ink/[0.06] pt-3 font-mono text-[11px]">
                 <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Phase</div><div className="mt-1 text-ink">{String(data.modflow.currentTrade.phase ?? "—")}</div></div>
-                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Entry</div><div className="mt-1 text-ink">{formatPrice(Number(data.modflow.currentTrade.entry_price ?? 0))}</div></div>
-                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Managed stop</div><div className="mt-1 text-ink">{formatPrice(Number(data.modflow.currentTrade.stop_loss ?? 0))}</div></div>
+                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Entry</div><div className="mt-1 text-ink"><OdometerValue value={formatPrice(Number(data.modflow.currentTrade.entry_price ?? 0))} /></div></div>
+                <div><div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Managed stop</div><div className="mt-1 text-ink"><OdometerValue value={formatPrice(Number(data.modflow.currentTrade.stop_loss ?? 0))} /></div></div>
               </div>
             ) : <p className="mt-3 border-t border-ink/[0.06] pt-3 text-[12px] text-ink-secondary">No active trade. ModFlow continues scanning during its configured sessions.</p>}
             <p className="mt-3 text-[11px] text-ink-secondary">{data.modflow.confirmationText}</p>
@@ -563,13 +564,13 @@ export function OverviewView({
               <div>
                 <div className="text-[10.5px] text-ink-secondary uppercase">Equity</div>
                 <div className="font-mono text-[22px] font-semibold tracking-[-0.02em] text-ink tabular-nums">
-                  {formatCurrency(data.account.equity)}
+                  <OdometerValue value={formatCurrency(data.account.equity)} />
                 </div>
               </div>
               <div className="text-right font-mono tabular-nums">
                 <div className="text-[10.5px] font-sans text-ink-secondary uppercase">Cumulative</div>
                 <div className={cn("text-[13px] font-medium", data.account.netPnl >= 0 ? "text-bull" : "text-bear")}>
-                  {formatCurrency(data.account.netPnl, true)}
+                  <OdometerValue value={formatCurrency(data.account.netPnl, true)} />
                 </div>
               </div>
             </div>
@@ -577,7 +578,7 @@ export function OverviewView({
             <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-ink/[0.06] pt-3 font-mono text-[11.5px] tabular-nums">
               <div>
                 <div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Win Rate</div>
-                <div className="text-ink">{data.account.winRate}%</div>
+                <div className="text-ink"><OdometerValue value={`${data.account.winRate}%`} /></div>
                 <div className="text-[10px] text-ink-secondary">
                   {data.account.wins}W / {data.account.losses}L
                 </div>
@@ -585,7 +586,7 @@ export function OverviewView({
               <div>
                 <div className="text-[9.5px] font-sans text-ink-tertiary uppercase">Today P&L</div>
                 <div className={data.account.todayPnl >= 0 ? "text-bull" : "text-bear"}>
-                  {formatCurrency(data.account.todayPnl, true)}
+                  <OdometerValue value={formatCurrency(data.account.todayPnl, true)} />
                 </div>
                 <div className="text-[10px] text-ink-secondary">{data.account.todayTrades} trade(s)</div>
               </div>
