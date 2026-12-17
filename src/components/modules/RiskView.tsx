@@ -10,6 +10,7 @@ import {
   LABEL_CLS,
   Panel,
   PanelSkeleton,
+  OdometerValue,
   cn,
   formatCurrency,
   formatPrice,
@@ -327,28 +328,28 @@ export function RiskView() {
               <div className="freyr-card px-3 py-3">
                 <div className="font-sans text-[10px] text-ink-secondary uppercase">Lot Size</div>
                 <div className="mt-1 text-[20px] font-semibold text-ink-secondary">
-                  {validGeom ? positionLots.toFixed(2) : "—"}
+                  {validGeom ? <OdometerValue value={positionLots.toFixed(2)} /> : "—"}
                 </div>
                 <div className="text-[10px] text-ink-secondary">
-                  {validGeom ? `${positionUnits.toFixed(1)} units` : "Check SL/TP"}
+                  {validGeom ? <><OdometerValue value={positionUnits.toFixed(1)} /> units</> : "Check SL/TP"}
                 </div>
               </div>
               <div className="freyr-card px-3 py-3">
                 <div className="font-sans text-[10px] text-ink-secondary uppercase">Capital at Risk</div>
-                <div className="mt-1 text-[17px] font-semibold text-bear">{formatCurrency(riskUsd)}</div>
-                <div className="text-[10px] text-ink-secondary">SL dist {formatPrice(stopDist, spec.decimals)}</div>
+                <div className="mt-1 text-[17px] font-semibold text-bear"><OdometerValue value={formatCurrency(riskUsd)} /></div>
+                <div className="text-[10px] text-ink-secondary">SL dist <OdometerValue value={formatPrice(stopDist, spec.decimals)} /></div>
               </div>
               <div className="freyr-card px-3 py-3">
                 <div className="font-sans text-[10px] text-ink-secondary uppercase">Projected Reward</div>
                 <div className="mt-1 text-[17px] font-semibold text-bull">
-                  {validGeom ? formatCurrency(rewardUsd, true) : "—"}
+                  {validGeom ? <OdometerValue value={formatCurrency(rewardUsd, true)} /> : "—"}
                 </div>
-                <div className="text-[10px] text-ink-secondary">TP dist {formatPrice(rewardDist, spec.decimals)}</div>
+                <div className="text-[10px] text-ink-secondary">TP dist <OdometerValue value={formatPrice(rewardDist, spec.decimals)} /></div>
               </div>
               <div className="freyr-card px-3 py-3">
                 <div className="font-sans text-[10px] text-ink-secondary uppercase">Risk : Reward</div>
                 <div className="mt-1 text-[18px] font-semibold text-ink">
-                  {validGeom ? `1 : ${rr.toFixed(2)}` : "—"}
+                  {validGeom ? <>1 : <OdometerValue value={rr.toFixed(2)} /></> : "—"}
                 </div>
               </div>
             </div>
