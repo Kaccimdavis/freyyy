@@ -386,3 +386,12 @@ input[type="range"].freyr-range, input[type="checkbox"] { accent-color: var(--fr
 @media (prefers-reduced-motion: reduce) {
   .market-watch-slide { animation: none; }
 }
+
+
+/* Shared rolling odometer digits for live and performance values. */
+.freyr-odometer { display: inline-flex; align-items: baseline; white-space: pre; font-variant-numeric: tabular-nums; }
+.freyr-odometer-digit { display: inline-block; position: relative; height: 1em; line-height: 1em; overflow: hidden; vertical-align: -0.08em; }
+.freyr-odometer-wheel { display: flex; flex-direction: column; line-height: 1em; transition: transform 560ms cubic-bezier(.2,.75,.25,1); will-change: transform; }
+.freyr-odometer-wheel > span { display: block; height: 1em; line-height: 1em; }
+.freyr-odometer-static { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .freyr-odometer-wheel { transition: none; } }
