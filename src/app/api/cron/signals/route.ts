@@ -94,11 +94,6 @@ async function syncModFlowLifecycle(userId: number, snapshot: Awaited<ReturnType
     // A generic ModFlow "closed" phase is not proof that the published signal
     // reached its price target or stop. Negative confluence / engine cleanup must
     // never cancel or remove a published signal.
-    const reportedExitPrice = Number(trade?.exit_price);
-    const reportedTarget = Number(trade?.take_profit ?? matched.takeProfit);
-    const tpPriceConfirmed = Number.isFinite(reportedExitPrice) && reportedExitPrice > 0 &&
-      Number.isFinite(reportedTarget) && reportedTarget > 0 &&
-      (matched.direction === "BUY" ? reportedExitPrice >= reportedTarget : reportedExitPrice <= reportedTarget);
     // TP is finalized only by the dedicated exit-event path below. A persisted
     // phase snapshot alone is not sufficient evidence that this published target
     // was reached; snapshots can be stale or belong to a different lifecycle.
