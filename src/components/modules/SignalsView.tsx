@@ -43,7 +43,7 @@ function PriceLevels({ signal }: { signal: Signal }) {
     {[{ name: "Entry", price: signal.entryPrice, tone: "text-ink" }, { name: "Stop loss", price: signal.stopLoss, tone: "text-bear" }, { name: "Take profit", price: signal.takeProfit, tone: "text-bull" }].map((level) => (
       <div key={level.name} className="freyr-inset flex min-h-[55px] min-w-0 flex-col justify-center px-1 py-2.5 text-center sm:min-h-[65px] sm:px-2">
         <dt className="freyr-eyebrow text-[9px] sm:text-[10px]">{level.name}</dt>
-        <dd className={cn("mt-1 break-words text-[clamp(14px,4vw,21px)] font-semibold leading-tight tracking-tight tabular-nums", level.price === undefined ? "text-ink-tertiary" : level.tone)}>{formatPrice(level.price, precision)}</dd>
+        <dd className={cn("mt-1 break-words text-[clamp(14px,4vw,21px)] font-semibold leading-tight tracking-tight tabular-nums", level.price === undefined ? "text-ink-tertiary" : level.tone)}><OdometerValue value={formatPrice(level.price, precision)} /></dd>
       </div>
     ))}
   </dl>;
@@ -67,7 +67,7 @@ function CurrentSignal({ signal, onOpen, timezone }: { signal: Signal; onOpen: (
     </div>
     <PriceLevels signal={signal} />
     <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-secondary">
-      <span>Risk : reward <strong className="ml-1 font-medium tabular-nums text-ink">1:{Number(signal.riskReward).toFixed(2)}</strong></span>
+      <span>Risk : reward <strong className="ml-1 font-medium tabular-nums text-ink">1:<OdometerValue value={Number(signal.riskReward).toFixed(2)} /></strong></span>
       <span className="inline-flex items-center rounded-full border border-ink/[0.12] bg-elevated px-2.5 py-1 text-[11px] font-semibold text-ink">{stateLabel}</span>
     </div>
     <div className="freyr-inset px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary sm:px-3.5 sm:py-3">
