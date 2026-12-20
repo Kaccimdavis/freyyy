@@ -205,34 +205,6 @@ export function SettingsView({
     load();
   }, [load]);
 
-  useEffect(() => {
-    if (!prefs?.browserEnabled || !("Notification" in window) || Notification.permission !== "granted" ||
-        !("serviceWorker" in navigator) || !("PushManager" in window)) return;
-    let cancelled = false;
-    void (async () => {
-      const keyResponse = await fetch("/api/push/public-key", { cache: "no-store" });
-      const keyData = await keyResponse.json();
-      if (!keyResponse.ok || !keyData.publicKey) return;
-      const registration = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-      let subscription = await registration.pushManager.getSubscription();
-      if (!subscription) {
-        const padding = "=".repeat((4 - (keyData.publicKey.length % 4)) % 4);
-        const raw = atob((keyData.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
-        const applicationServerKey = Uint8Array.from(raw, (character) => character.charCodeAt(0));
-        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-      }
-      if (!cancelled) {
-        await fetch("/api/push/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(subscription),
-        });
-      }
-    })().catch((error) => console.error("Background push registration failed:", error));
-    return () => { cancelled = true; };
-  }, [prefs?.browserEnabled]);
-
   const patch = async (body: Record<string, unknown>, successText: string) => {
     setErr(null); setMsg(null);
     try {
@@ -252,7 +224,9 @@ export function SettingsView({
 
   const togglePref = async (key: keyof NotificationPreferences, value: boolean) => {
     if (!prefs || prefBusy) return;
-    setPrefBusy(true); setErr(null);
+    setPrefBusy(true);
+    setErr(null);
+    setMsg(null);
     try {
       if (key === "browserEnabled" && value) {
         if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
@@ -260,26 +234,41 @@ export function SettingsView({
         }
         const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
         if (permission !== "granted") throw new Error("Allow notifications for Freyr in your browser settings to turn them on.");
-        const keyResponse = await fetch("/api/push/public-key", { cache: "no-store" });
+
+        const keyResponse = await fetch("/api/push/public-key", { cache: "no-store", signal: AbortSignal.timeout(10000) });
         const keyData = await keyResponse.json();
         if (!keyResponse.ok || !keyData.publicKey) throw new Error(keyData.error ?? "Push service is not configured yet.");
+
+        const padding = "=".repeat((4 - (keyData.publicKey.length % 4)) % 4);
+        const raw = atob((keyData.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
+        const applicationServerKey = Uint8Array.from(raw, (character) => character.charCodeAt(0));
         const registration = await navigator.serviceWorker.register("/sw.js");
-        await navigator.serviceWorker.ready;
         let subscription = await registration.pushManager.getSubscription();
+
+        // A subscription created with an older VAPID key cannot be reused.
+        if (subscription) {
+          const oldKey = subscription.options.applicationServerKey;
+          const sameKey = oldKey && oldKey.byteLength === applicationServerKey.byteLength &&
+            applicationServerKey.every((byte, index) => byte === new Uint8Array(oldKey)[index]);
+          if (!sameKey) {
+            await subscription.unsubscribe();
+            subscription = null;
+          }
+        }
         if (!subscription) {
-          const padding = "=".repeat((4 - (keyData.publicKey.length % 4)) % 4);
-          const raw = atob((keyData.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
-          const applicationServerKey = Uint8Array.from(raw, (character) => character.charCodeAt(0));
           subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
         }
+
         const saved = await fetch("/api/push/subscribe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(subscription),
+          signal: AbortSignal.timeout(10000),
         });
         const savedData = await saved.json();
         if (!saved.ok) throw new Error(savedData.error ?? "Could not save this device's push subscription.");
       }
+
       if (key === "browserEnabled" && !value && "serviceWorker" in navigator) {
         const registration = await navigator.serviceWorker.getRegistration("/sw.js");
         const subscription = await registration?.pushManager.getSubscription();
@@ -288,10 +277,12 @@ export function SettingsView({
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ endpoint: subscription.endpoint }),
+            signal: AbortSignal.timeout(10000),
           });
           await subscription.unsubscribe();
         }
       }
+
       const next = { ...prefs, [key]: value };
       if (await patch({ notificationPrefs: next }, "Notification preferences saved.")) setPrefs(next);
     } catch (error) {
