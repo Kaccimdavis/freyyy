@@ -196,7 +196,7 @@ export function SettingsView({
       setDefaultSymbol(j.user.defaultSymbol);
       setDefaultTimeframe(j.user.defaultTimeframe);
       setBroker(j.user.brokerConfig);
-      setPrefs({ ...j.user.notificationPrefs, promos: j.user.notificationPrefs?.promos ?? false });
+      setPrefs({ ...j.user.notificationPrefs, weeklyPerformance: j.user.notificationPrefs?.weeklyPerformance ?? true, promos: j.user.notificationPrefs?.promos ?? false });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Unable to load settings");
     } finally {
@@ -550,6 +550,7 @@ export function SettingsView({
                   ["entryZone", "Entry zone tapped", "When price trades into the published zone"],
                   ["slTpHits", "Targets and stops", "Milestones, targets, stops and expiry"],
                   ["economicEvents", "High-impact releases", "Gold-sensitive calendar alerts"],
+                  ["weeklyPerformance", "Weekly performance report", "Saturday morning and Sunday evening gold performance summaries"],
                   ["liquiditySweeps", "Liquidity sweeps", "Stop hunts and pool clears on gold"],
                 ] as Array<[keyof NotificationPreferences, string, string]>
               ).map(([key, title, sub]) => (
