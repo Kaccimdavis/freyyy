@@ -57,13 +57,15 @@ export function getMarketScheduleStatus(symbol: string, at: Date | number = new 
 
 export interface WeekendPerformanceSlot {
   date: string;
-  label: "Weekend";
+  label: string;
+  slot: number;
 }
 
 /**
- * Selects one stable, pseudo-random hour across Saturday and Sunday per user/week.
- * The 15-minute scheduler checks throughout the weekend, while the selected hour
- * gives each user a different delivery time without relying on stored scheduler state.
+ * Creates three independently randomized report windows per weekend day.
+ * Each user gets one randomized hour in each broad daytime/evening window.
+ * The result is deterministic for that user and local date, so 15-minute
+ * scheduler retries cannot create duplicate reports.
  */
 export function getWeekendPerformanceSlot(
   at: Date | number = new Date(),
@@ -84,36 +86,27 @@ export function getWeekendPerformanceSlot(
       hourCycle: "h23",
     }).formatToParts(date).map(({ type, value }) => [type, value]));
 
-    const weekdayOffsets: Record<string, number> = {
-      Sat: 0, Sun: 1, Mon: 2, Tue: 3, Wed: 4, Thu: 5, Fri: 6,
-    };
-    const daysSinceSaturday = weekdayOffsets[parts.weekday];
-    if (daysSinceSaturday === undefined) return null;
+    if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
 
-    const localDay = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
-    const saturday = new Date(localDay - daysSinceSaturday * 24 * 60 * 60_000);
-    const saturdayKey = saturday.toISOString().slice(0, 10);
-
-    let hash = 2166136261;
-    for (const character of `${userId}:${timezone}:${saturdayKey}`) {
-      hash ^= character.charCodeAt(0);
-      hash = Math.imul(hash, 16777619);
+    const currentHour = Number(parts.hour);
+    const windows = [8, 13, 18];
+    for (let index = 0; index < windows.length; index++) {
+      let hash = 2166136261;
+      const seed = `${userId}:${timezone}:${parts.year}-${parts.month}-${parts.day}:${index}`;
+      for (const character of seed) {
+        hash ^= character.charCodeAt(0);
+        hash = Math.imul(hash, 16777619);
+      }
+      const targetHour = windows[index] + ((hash >>> 0) % 4);
+      if (currentHour === targetHour) {
+        return {
+          date: `${parts.year}-${parts.month}-${parts.day}`,
+          label: `${parts.weekday} ${index + 1}/3`,
+          slot: index + 1,
+        };
+      }
     }
-    const unsignedHash = hash >>> 0;
-    const targetDayOffset = unsignedHash % 2;
-    const targetHour = Math.floor(unsignedHash / 2) % 24;
-    const targetDate = new Date(localDay - daysSinceSaturday * 24 * 60 * 60_000
-      + targetDayOffset * 24 * 60 * 60_000);
-    const currentDateKey = `${parts.year}-${parts.month}-${parts.day}`;
-
-    if (currentDateKey !== targetDate.toISOString().slice(0, 10) || Number(parts.hour) !== targetHour) {
-      return null;
-    }
-
-    return {
-      date: targetDate.toISOString().slice(0, 10),
-      label: "Weekend",
-    };
+    return null;
   } catch {
     return null;
   }
