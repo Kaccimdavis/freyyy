@@ -111,7 +111,11 @@ export async function getUpcomingPredictions() {
   const audits = rows.length ? await db.select().from(systemState)
     .where(inArray(systemState.key, rows.map((row) => `news_analysis:${row.eventKey}`))) : [];
   const auditByKey = new Map(audits.map((row) => [row.key.replace(/^news_analysis:/, ""), row.value]));
-  return { predictions: rows.map((row) => ({ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, analysisAudit: auditByKey.get(row.eventKey) ?? null, rationale: predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) })), source: feed.source, status: feed.status, error: feed.error };
+  return { predictions: rows.map((row) => {
+    const audit = auditByKey.get(row.eventKey) as unknown as NewsAudit | undefined;
+    const stageReasons = audit?.stages?.["1H"]?.reasons?.join(" ");
+    return { eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, analysisAudit: audit ?? null, rationale: stageReasons || predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) };
+  }), source: feed.source, status: feed.status, error: feed.error };
 }
 
 export async function settleNewsPredictions(now = Date.now()) {
@@ -159,11 +163,15 @@ export async function getPredictionHistory() {
   const audits = rows.length ? await db.select().from(systemState)
     .where(inArray(systemState.key, rows.map((row) => `news_analysis:${row.eventKey}`))) : [];
   const auditByKey = new Map(audits.map((row) => [row.key.replace(/^news_analysis:/, ""), row.value]));
-  return rows.map((row) => ({
-    ...row,
-    analysisAudit: auditByKey.get(row.eventKey) ?? null,
-    rationale: row.direction === "NO_CALL"
-      ? "Freyr did not issue a directional gold call because the staged macro, market-structure and independent ModFlow checks did not meet the required evidence threshold."
-      : predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }),
-  }));
+  return rows.map((row) => {
+    const audit = auditByKey.get(row.eventKey) as unknown as NewsAudit | undefined;
+    const stageReasons = audit?.stages?.["1H"]?.reasons?.join(" ");
+    return {
+      ...row,
+      analysisAudit: audit ?? null,
+      rationale: stageReasons || (row.direction === "NO_CALL"
+        ? "Freyr did not issue a directional gold call because the staged macro, market-structure and independent ModFlow checks did not meet the required evidence threshold."
+        : predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" })),
+    };
+  });
 }
