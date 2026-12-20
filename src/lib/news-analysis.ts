@@ -165,8 +165,14 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     fetchCandles("XAUUSD", "1h"),
     fetchCandles("XAUUSD", "15m"),
     fetchCandles("XAUUSD", "5m"),
-    fetchModFlowSignals(),
-    fetchModFlowAnalysisMarketData(),
+    fetchModFlowSignals().catch((error) => {
+      console.error("ModFlow signal confirmation unavailable:", error);
+      return null;
+    }),
+    fetchModFlowAnalysisMarketData().catch((error) => {
+      console.error("ModFlow market-data confirmation unavailable:", error);
+      return null;
+    }),
   ]);
 
   const h1Bias = bias(h1.candles);
@@ -176,17 +182,17 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   const ob = orderBlock(m5.candles);
   const fvg = fairValueGap(m5.candles);
 
-  const modflowEvents = [...modflow.signals, ...modflow.pending_events]
+  const modflowEvents = modflow ? [...modflow.signals, ...modflow.pending_events]
     .filter((item) => item.symbol === "XAUUSDT" && Date.now() - item.timestamp_ms <= 180_000)
-    .sort((a, b) => b.timestamp_ms - a.timestamp_ms);
+    .sort((a, b) => b.timestamp_ms - a.timestamp_ms) : [];
   const matchingFlow = modflowEvents.find((item) => item.direction === (macro.direction === "BUY" ? "buy" : "sell") && item.composite_score >= 80);
   const flowDirection = matchingFlow ? (matchingFlow.direction === "buy" ? "BUY" : "SELL") : null;
 
-  const recentFlow = flowMarket.candles.slice(-20);
+  const recentFlow = flowMarket?.candles.slice(-20) ?? [];
   const buyVolume = recentFlow.reduce((sum, c) => sum + c.buy_volume, 0);
   const sellVolume = recentFlow.reduce((sum, c) => sum + c.sell_volume, 0);
   const deltaDirection = buyVolume > sellVolume ? "BUY" : buyVolume < sellVolume ? "SELL" : null;
-  const book = flowMarket.orderbook;
+  const book = flowMarket?.orderbook ?? null;
   const bidSize = book ? sumBook(book.bids) : 0;
   const askSize = book ? sumBook(book.asks) : 0;
   const bookDirection = book && bidSize + askSize > 0 ? (bidSize > askSize ? "BUY" : bidSize < askSize ? "SELL" : null) : null;
@@ -223,7 +229,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     `ModFlow: ${modflowConfirmed ? `confirmed ${flowDirection} (score ${matchingFlow?.composite_score})` : "no independent directional confirmation"}.`,
   ];
 
-  const dataStatus = !requiredData || !modflowConfirmed ? "DEGRADED" : "LIVE";
+  const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed ? "DEGRADED" : "LIVE";
   return {
     direction: qualified ? macro.direction! : "NO_CALL",
     score,
@@ -245,7 +251,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
       confirmed: modflowConfirmed,
       direction: flowDirection,
       score: matchingFlow?.composite_score ?? null,
-      explanation: modflowConfirmed ? "Fresh ModFlow signal, aggressor delta and available order-book pressure agree." : "Independent ModFlow evidence did not confirm the macro direction.",
+      explanation: modflowConfirmed ? "Fresh ModFlow signal, aggressor delta and available order-book pressure agree." : !modflow || !flowMarket ? "ModFlow service or its fresh market-data snapshot is unavailable; the prediction is blocked." : "Independent ModFlow evidence did not confirm the macro direction.",
     },
     reasons,
     dataStatus,
