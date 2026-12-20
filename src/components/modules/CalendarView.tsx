@@ -16,7 +16,7 @@ type NewsData = { predictions?: Prediction[]; history?: HistoryItem[]; events?: 
 const SECTIONS: Array<{ value: Tab; label: string }> = [{ value: "predictions", label: "Predictions" }, { value: "calendar", label: "Calendar" }, { value: "history", label: "History" }];
 const OUTCOMES = {
   MATCHED: { label: "HIT", tone: "bull" }, OPPOSITE: { label: "MISS", tone: "bear" },
-  NO_CALL: { label: "NO CALL", tone: "neutral" }, FLAT: { label: "MISS", tone: "bear" }, PENDING: { label: "Awaiting result", tone: "neutral" },
+  NO_CALL: { label: "NO CALL", tone: "neutral" }, FLAT: { label: "FLAT", tone: "neutral" }, PENDING: { label: "Awaiting result", tone: "neutral" },
   UNAVAILABLE: { label: "Data unavailable", tone: "neutral" },
 } as const;
 
@@ -163,7 +163,8 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
   const historyItems = data.history?.history ?? [];
   const history = useMemo(() => groupByDay(historyItems, (item) => item.releaseAt, timezone), [historyItems, timezone]);
   const historyWins = historyItems.filter((item) => item.outcome === "MATCHED").length;
-  const historyMisses = historyItems.filter((item) => item.outcome === "OPPOSITE" || item.outcome === "FLAT").length;
+  const historyMisses = historyItems.filter((item) => item.outcome === "OPPOSITE").length;
+  const historyFlats = historyItems.filter((item) => item.outcome === "FLAT").length;
   const historyResolved = historyWins + historyMisses;
   const historyNoCalls = historyItems.filter((item) => item.outcome === "NO_CALL").length;
   const historyHitRate = historyResolved ? Math.round((historyWins / historyResolved) * 100) : null;
@@ -247,7 +248,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
         </section>
       ) : (
         <section aria-label="Prediction history" className="space-y-5 sm:space-y-6">
-          {historyItems.length > 0 && <div className="grid grid-cols-3 gap-2"><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RECENT HIT RATE</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyHitRate === null ? "—" : `${historyHitRate}%`}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RECENT RESOLVED</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyResolved}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">NO CALLS</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyNoCalls}</p></div></div>}
+          {historyItems.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RECENT HIT RATE</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyHitRate === null ? "—" : `${historyHitRate}%`}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RECENT RESOLVED</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyResolved}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">NO CALLS</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyNoCalls}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">FLAT</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyFlats}</p></div></div>}
           {history.length === 0 ? <EmptyState title="No prediction outcomes yet" description="Only predictions published before their release enter this history. Older events are not backfilled." /> : history.map(([day, list]) => (
             <section key={day} className="space-y-2.5">
               <SectionLabel>{day}</SectionLabel>
@@ -265,7 +266,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
               })}
             </section>
           ))}
-          {history.length > 0 && <p className="news-note">HIT means gold moved in the published direction. MISS means it did not. NO CALL is reserved for releases where Freyr published no directional prediction.</p>}
+          {history.length > 0 && <p className="news-note">HIT means gold moved in the published direction. MISS means it moved in the opposite direction. FLAT means the two-hour move stayed below 0.02%. NO CALL means no directional prediction was published.</p>}
         </section>
       )}
     </div>
