@@ -4,7 +4,7 @@ export const REACTION_WINDOW_MS = 2 * 60 * 60_000;
 export const REACTION_BAR_MS = 5 * 60_000;
 
 function comparable(raw: string) {
-  const match = raw.trim().replace(/[−–]/g, "-").replaceAll(",", "").match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([%KMBT])?$/i);
+  const match = raw.trim().replace(/[−–]/g, "-").replaceAll(",", "").replace(/[$€£]/g, "").match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([%KMBT])?$/i);
   if (!match) return null;
   const unit = match[2]?.toUpperCase() ?? "";
   const multiplier: Record<string, number> = { K: 1000, M: 1e6, B: 1e9, T: 1e12 };
