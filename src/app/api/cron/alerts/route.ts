@@ -148,6 +148,7 @@ export async function GET(req: NextRequest) {
                   eq(alerts.category, "SIGNAL"),
                   gte(alerts.createdAt, new Date(now - 3 * 60 * 60_000)),
                 ),
+                eq(alerts.category, "WEEKLY_PERFORMANCE"),
               ),
             )),
           ]);
