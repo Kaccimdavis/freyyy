@@ -12,7 +12,7 @@ const CHECKPOINTS: Array<{ name: NewsCheckpoint; minutes: number }> = [
   { name: "2H", minutes: 120 },
   { name: "1H", minutes: 60 },
 ];
-const CHECKPOINT_WINDOW_MS = 20 * 60_000;
+const CHECKPOINT_WINDOW_MS = 30 * 60_000;
 
 type NewsAudit = {
   eventKey: string;
