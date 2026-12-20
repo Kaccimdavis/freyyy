@@ -113,6 +113,14 @@ export async function getUpcomingPredictions() {
 
 export async function settleNewsPredictions(now = Date.now()) {
   const matureAt = new Date(now - REACTION_WINDOW_MS);
+  const calendar = await fetchEconomicCalendar().catch(() => null);
+  if (calendar?.status === "LIVE") {
+    for (const event of calendar.events.filter((item) => item.timestamp <= now && hasActualPrint(item))) {
+      const eventKey = makeEventKey(event);
+      const audit = await readAudit(eventKey) ?? { eventKey, title: event.title, releaseAt: event.timestamp, stages: {} };
+      if (audit.actual !== event.actual) await writeAudit({ ...audit, actual: event.actual });
+    }
+  }
   await db.update(newsPredictions).set({
     outcome: sql<"MATCHED" | "OPPOSITE">`CASE WHEN (${newsPredictions.direction} = 'BUY' AND ${newsPredictions.movePct} > 0) OR (${newsPredictions.direction} = 'SELL' AND ${newsPredictions.movePct} < 0) THEN 'MATCHED' ELSE 'OPPOSITE' END`,
   }).where(and(eq(newsPredictions.outcome, "FLAT"), inArray(newsPredictions.direction, ["BUY", "SELL"])));
@@ -137,16 +145,6 @@ export async function settleNewsPredictions(now = Date.now()) {
     }
   });
 
-  // Store the provider's actual print alongside the immutable pre-release checkpoint audit.
-  const calendar = await fetchEconomicCalendar().catch(() => null);
-  if (calendar?.status === "LIVE") {
-    for (const row of due) {
-      const event = calendar.events.find((item) => makeEventKey(item) === row.eventKey && hasActualPrint(item));
-      if (!event) continue;
-      const audit = await readAudit(row.eventKey);
-      if (audit) await writeAudit({ ...audit, actual: event.actual });
-    }
-  }
 }
 
 export async function getPredictionHistory() {
