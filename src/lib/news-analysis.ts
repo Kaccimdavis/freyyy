@@ -15,6 +15,7 @@ export interface NewsAnalysisEvidence {
   macro: { direction: "BUY" | "SELL" | null; explanation: string; consensus: string; previous: string };
   fed: { direction: "BUY" | "SELL" | null; explanation: string; source: string };
   market: {
+    source: string;
     h1: string;
     m15: string;
     m5: string;
@@ -155,7 +156,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   const fvg = fairValueGap(m5.candles);
 
   const modflowEvents = modflow ? [...modflow.signals, ...modflow.pending_events]
-    .filter((item) => item.symbol === "XAUUSDT" && Date.now() - item.timestamp_ms <= 180_000)
+    .filter((item) => item.symbol === "XAUUSDT" && Date.now() - item.timestamp_ms >= 0 && Date.now() - item.timestamp_ms <= 180_000)
     .sort((a, b) => b.timestamp_ms - a.timestamp_ms) : [];
   const matchingFlow = modflowEvents.find((item) => item.direction === (macro.direction === "BUY" ? "buy" : "sell") && item.composite_score >= 80);
   const flowDirection = matchingFlow ? (matchingFlow.direction === "buy" ? "BUY" : "SELL") : null;
@@ -216,6 +217,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     macro: { direction: macro.direction, explanation: macro.explanation, consensus: event.forecast, previous: event.previous },
     fed,
     market: {
+      source: `${h1.source} · ${h1.providerSymbol}`,
       h1: h1Bias ?? "NEUTRAL",
       m15: m15Bias ?? "NEUTRAL",
       m5: m5Momentum ?? "NO DISPLACEMENT",
