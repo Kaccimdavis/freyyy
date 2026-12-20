@@ -39,7 +39,7 @@ Keep the existing `DATABASE_URL`. Redeploy Production after adding the variables
 
 ## 4. Vercel scheduler
 
-The repository's `vercel.json` calls `GET /api/cron/alerts` every 15 minutes. The weekly performance report is assigned one stable, pseudo-random hour on either Saturday or Sunday for each user, based on the user's timezone and the current week. Different users can therefore receive the report at different weekend times. The selected hour changes each week. There are no fixed morning or evening report times.
+The repository's `vercel.json` calls `GET /api/cron/alerts` every 15 minutes. The weekly performance report is assigned three pseudo-random hours on both Saturday and Sunday for each user, based on the user's timezone and the current week. The three alerts are spread across morning, afternoon and evening windows, with a randomized hour in each window. Times are based on each user's timezone and date. Each of the six daily slots is sent once.
 
 Vercel Cron sends the `Authorization: Bearer <CRON_SECRET>` header automatically when the Production `CRON_SECRET` environment variable is configured. Report creation is idempotent, so repeated scheduler calls do not create duplicate reports.
 
