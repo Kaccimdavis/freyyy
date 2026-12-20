@@ -60,7 +60,7 @@ export interface WeekendPerformanceSlot {
   label: "Morning" | "Evening";
 }
 
-/** A five-minute delivery window supports the existing five-minute background alert scan. */
+/** Hour-wide matching tolerates Vercel Schedules jitter, including the Hobby plan's 15-minute window. */
 export function getWeekendPerformanceSlot(
   at: Date | number = new Date(),
   timezone = "Africa/Kampala"
@@ -79,7 +79,6 @@ export function getWeekendPerformanceSlot(
       hourCycle: "h23",
     }).formatToParts(date).map(({ type, value }) => [type, value]));
     if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
-    if (Number(parts.minute) >= 10) return null;
     const hour = Number(parts.hour);
     if (hour !== 8 && hour !== 20) return null;
     return {
