@@ -550,7 +550,7 @@ export function SettingsView({
                   ["entryZone", "Entry zone tapped", "When price trades into the published zone"],
                   ["slTpHits", "Targets and stops", "Milestones, targets, stops and expiry"],
                   ["economicEvents", "High-impact releases", "Gold-sensitive calendar alerts"],
-                  ["weeklyPerformance", "Weekly performance report", "Saturday morning and Sunday evening gold performance summaries"],
+                  ["weeklyPerformance", "Weekly performance report", "Three randomized performance updates each Saturday and Sunday"],
                   ["liquiditySweeps", "Liquidity sweeps", "Stop hunts and pool clears on gold"],
                 ] as Array<[keyof NotificationPreferences, string, string]>
               ).map(([key, title, sub]) => (
