@@ -543,40 +543,26 @@ export function SettingsView({
         <div className="freyr-row divide-y divide-ink/[0.06]">
           {prefs && (
             <>
-              {(
-                [
-                  ["browserEnabled", "Background push notifications", "Receive alerts when Freyr is closed or your phone is locked"],
-                  ["newSignals", "New signal published", "When the engine releases a call"],
-                  ["entryZone", "Entry zone tapped", "When price trades into the published zone"],
-                  ["slTpHits", "Targets and stops", "Milestones, targets, stops and expiry"],
-                  ["economicEvents", "High-impact releases", "Gold-sensitive calendar alerts"],
-                  ["weeklyPerformance", "Weekly performance report", "Three randomized performance updates each Saturday and Sunday"],
-                  ["liquiditySweeps", "Liquidity sweeps", "Stop hunts and pool clears on gold"],
-                ] as Array<[keyof NotificationPreferences, string, string]>
-              ).map(([key, title, sub]) => (
-                <div key={key} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-semibold text-ink">{title}</div>
-                    <div className="text-[10px] text-ink-secondary">{sub}</div>
-                  </div>
-                  <Switch checked={Boolean(prefs[key])} disabled={prefBusy} onChange={(v) => togglePref(key, v)} label={title} />
-                </div>
-              ))}
-              {prefs.browserEnabled && (
-                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-semibold text-ink">Test background delivery</div>
-                    <div className="text-[10px] text-ink-secondary">Send a real push to this device now</div>
-                  </div>
-                  <Button variant="secondary" size="sm" disabled={prefBusy} onClick={sendPushTest}>Send test</Button>
-                </div>
-              )}
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-semibold text-ink">Product updates & offers</div>
-                  <div className="text-[10px] text-ink-secondary">Occasional news — unsubscribe anytime</div>
+                  <div className="text-[12px] font-semibold text-ink">Product updates</div>
+                  <div className="text-[10px] text-ink-secondary">Occasional product news and announcements</div>
                 </div>
-                <Switch checked={Boolean(prefs.promos)} disabled={prefBusy} onChange={(v) => togglePref("promos", v)} label="Promotions" />
+                <Switch checked={Boolean(prefs.promos)} disabled={prefBusy} onChange={(v) => togglePref("promos", v)} label="Product updates" />
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold text-ink">Background push notifications</div>
+                  <div className="text-[10px] text-ink-secondary">Receive alerts when Freyr is closed or your phone is locked</div>
+                </div>
+                <Switch checked={Boolean(prefs.browserEnabled)} disabled={prefBusy} onChange={(v) => togglePref("browserEnabled", v)} label="Background push notifications" />
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold text-ink">Test background delivery</div>
+                  <div className="text-[10px] text-ink-secondary">Send a real push notification to this device</div>
+                </div>
+                <Button variant="secondary" size="sm" disabled={prefBusy || !prefs.browserEnabled} onClick={sendPushTest}>Send test</Button>
               </div>
             </>
           )}
