@@ -6,7 +6,7 @@ import { type EconomicEvent } from "@/lib/market-data";
 import { Chip, DataStatusBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
 
 type Tab = "predictions" | "calendar" | "history";
-type CheckpointSnapshot = { direction: "BUY" | "SELL" | "NO_CALL"; score: number; modflow: { confirmed: boolean; explanation: string }; fed: { source: string; explanation: string } };
+type CheckpointSnapshot = { direction: "BUY" | "SELL" | "NO_CALL"; score: number; modflow: { confirmed: boolean; explanation: string }; fed: { source: string; explanation: string }; market: { h1: string; m15: string; m5: string; liquidity: string; orderBlocks: string; fairValueGaps: string; positioning: string; volatility: string } };
 type NewsAudit = { actual?: string; stages?: Partial<Record<"3H" | "2H" | "1H", CheckpointSnapshot>> };
 type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; analysisAudit?: NewsAudit | null };
 type HistoryItem = Omit<Prediction, "currency" | "impact" | "direction"> & { direction: "BUY" | "SELL" | "NO_CALL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "NO_CALL" | "UNAVAILABLE"; movePct: number | null };
@@ -60,13 +60,17 @@ function CheckpointEvidence({ audit }: { audit?: NewsAudit | null }) {
   if (!checkpoints.length && !audit?.actual) return null;
   return <div className="mt-4 rounded-xl border border-ink/[0.08] p-3">
     {audit?.actual && <p className="mb-3 text-[12px] text-ink">Actual release: <strong className="font-semibold tabular-nums">{audit.actual}</strong></p>}
-    {checkpoints.length > 0 && <><p className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PRE-RELEASE CHECKPOINTS · CONFLUENCE SCORE, NOT WIN PROBABILITY</p><div className="grid grid-cols-3 gap-2">{checkpoints.map(([stage, evidence]) => <div key={stage} className="rounded-lg bg-ink/[0.035] p-2"><p className="text-[10px] text-ink-tertiary">{stage}</p><p className="mt-1 text-[12px] font-semibold text-ink">{evidence.direction === "NO_CALL" ? "NO CALL" : evidence.direction}</p><p className="mt-0.5 text-[11px] tabular-nums text-ink-secondary">{evidence.score}/100</p><p className="mt-1 text-[10px] text-ink-tertiary">{evidence.modflow.confirmed ? "ModFlow confirmed" : "ModFlow blocked"}</p></div>)}</div></>}
+    {checkpoints.length > 0 && <><p className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PRE-RELEASE CHECKPOINTS · CONFLUENCE SCORE, NOT WIN PROBABILITY</p><div className="grid grid-cols-3 gap-2">{checkpoints.map(([stage, evidence]) => <div key={stage} className="rounded-lg bg-ink/[0.035] p-2"><p className="text-[10px] text-ink-tertiary">{stage}</p><p className="mt-1 text-[12px] font-semibold text-ink">{evidence.direction === "NO_CALL" ? "NO CALL" : evidence.direction}</p><p className="mt-0.5 text-[11px] tabular-nums text-ink-secondary">{evidence.score}/100</p><p className="mt-1 text-[10px] text-ink-tertiary">{evidence.modflow.confirmed ? "ModFlow confirmed" : "ModFlow blocked"}</p><p className="mt-2 text-[10px] leading-relaxed text-ink-secondary">H1 {evidence.market.h1} · M15 {evidence.market.m15} · M5 {evidence.market.m5}</p></div>)}</div></>}
+    {checkpoints.length > 0 && <p className="mt-3 text-[10px] leading-relaxed text-ink-tertiary">L2 positioning and M5 volatility are recorded in the checkpoint audit. The L2 snapshot is venue-specific and is not global open interest or COT data.</p>}
   </div>;
 }
 
 function modelLabel(title: string) {
   const value = title.toLowerCase();
   if (value.includes("cpi")) return "CPI LEAN MODEL";
+  if (/trade balance|trade deficit|deficit/.test(value)) return "TRADE BALANCE MODEL";
+  if (/inventor/.test(value)) return "INVENTORY REVIEW";
+  if (/import prices|export prices/.test(value)) return "TRADE PRICE REVIEW";
   if (value.includes("ppi")) return "PPI LEAN MODEL";
   if (/payroll|employment|unemployment|jobless|claims|wages/.test(value)) return "EMPLOYMENT LEAN MODEL";
   if (/gdp|retail sales|industrial production/.test(value)) return "GROWTH LEAN MODEL";
@@ -91,7 +95,7 @@ function PredictionModelCard({ item, timezone, onShare }: { item: Prediction; ti
     <div className="border-t border-ink/[0.08] px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PREDICTION EXPLANATION</span>
-        <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">Rule-based lean</span>
+        <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">80/100 confluence gate</span>
       </div>
       <p className="mt-3 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
       <CheckpointEvidence audit={item.analysisAudit} />
@@ -108,7 +112,7 @@ function PredictionModelCard({ item, timezone, onShare }: { item: Prediction; ti
         <span title={usdHot ? "The model treats this comparison as supportive of a firmer US dollar." : "The model treats this comparison as supportive of a softer US dollar."} className={cn("shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold", usdHot ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{usdHot ? "Hot" : "Cool"}</span>
       </div>
       <div className="my-4 border-t border-ink/[0.08]" />
-      <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release estimate based on the forecast compared with the previous reading. Hot means the model expects a firmer USD (gold SELL); cool means a softer USD (gold BUY). The actual release and market reaction can differ.</p>
+      <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release decision combines calendar consensus versus the previous reading, a 2-year Treasury yield proxy, H1/M15/M5 structure and independent ModFlow confirmation. The 80/100 score is a rule-based evidence score, not a calibrated probability of success.</p>
     </div>
   </details>;
 }
