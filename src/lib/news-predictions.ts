@@ -108,7 +108,10 @@ export async function getUpcomingPredictions() {
   const rows = await db.select().from(newsPredictions)
     .where(and(gt(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt), inArray(newsPredictions.direction, ["BUY", "SELL"])))
     .orderBy(asc(newsPredictions.releaseAt)).limit(100);
-  return { predictions: rows.map((row) => ({ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, rationale: predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) })), source: feed.source, status: feed.status, error: feed.error };
+  const audits = rows.length ? await db.select().from(systemState)
+    .where(inArray(systemState.key, rows.map((row) => `news_analysis:${row.eventKey}`))) : [];
+  const auditByKey = new Map(audits.map((row) => [row.key.replace(/^news_analysis:/, ""), row.value]));
+  return { predictions: rows.map((row) => ({ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, analysisAudit: auditByKey.get(row.eventKey) ?? null, rationale: predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) })), source: feed.source, status: feed.status, error: feed.error };
 }
 
 export async function settleNewsPredictions(now = Date.now()) {
