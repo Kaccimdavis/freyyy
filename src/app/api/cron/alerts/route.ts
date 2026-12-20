@@ -81,7 +81,7 @@ export async function GET(req: NextRequest) {
       }
 
       const reportTimezone = user.timezone && user.timezone !== "UTC" ? user.timezone : "Africa/Kampala";
-      const reportSlot = getWeekendPerformanceSlot(new Date(now), reportTimezone);
+      const reportSlot = getWeekendPerformanceSlot(new Date(now), reportTimezone, user.id);
       if (reportSlot && (prefs?.weeklyPerformance ?? true)) {
         const title = `Weekly Gold Performance · ${reportSlot.label} · ${reportSlot.date}`;
         const [existingReport] = await db.select({ id: alerts.id }).from(alerts)
