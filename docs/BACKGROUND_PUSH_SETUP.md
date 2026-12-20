@@ -39,9 +39,9 @@ Keep the existing `DATABASE_URL`. Redeploy Production after adding the variables
 
 ## 4. Vercel Cron schedule
 
-The repository's `vercel.json` schedules `GET /api/cron/alerts` every five minutes. Vercel Cron sends the `Authorization: Bearer <CRON_SECRET>` header automatically when the Production `CRON_SECRET` environment variable is configured.
+The repository's `vercel.json` uses Vercel Schedules to call `GET /api/cron/alerts` every 15 minutes. This cadence works on Hobby as well as Pro and tolerates the Hobby plan's 15-minute scheduling jitter. Vercel Cron sends the `Authorization: Bearer <CRON_SECRET>` header automatically when the Production `CRON_SECRET` environment variable is configured.
 
-The same endpoint creates weekly performance reports during the Saturday 08:00 and Sunday 20:00 windows in each user's saved timezone. The five-minute schedule is intentional: it supports different user timezones and gives the endpoint multiple chances inside each ten-minute delivery window. Do not add a second external scheduler unless the Vercel Cron schedule is unavailable.
+The same endpoint creates weekly performance reports during the Saturday 08:00 and Sunday 20:00 windows in each user's saved timezone. The 15-minute schedule is intentional: it supports different user timezones and the report window accepts any invocation during the matching local hour. Report creation is idempotent, so repeated calls do not create duplicate weekly reports. Do not add a second external scheduler unless the Vercel Cron schedule is unavailable.
 
 ## 5. Register each phone/browser
 
