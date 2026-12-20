@@ -1,31 +1,106 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { newsPredictions } from "@/db/schema";
-import { fetchCandles, fetchEconomicCalendar } from "./market-data";
-import { hasActualPrint, predictionFor, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
+import { newsPredictions, systemState } from "@/db/schema";
+import { fetchCandles, fetchEconomicCalendar, type EconomicCalendarResult, type EconomicEvent } from "./market-data";
+import { analyseNewsCheckpoint, type NewsAnalysisEvidence, type NewsCheckpoint } from "./news-analysis";
+import { hasActualPrint, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
 
-const LOOKBACK_MS = 15 * 86_400_000; // below the provider's 5,000-bar limit
+const LOOKBACK_MS = 15 * 86_400_000;
 const RETRY_MS = 5 * 60_000;
+const CHECKPOINTS: Array<{ name: NewsCheckpoint; minutes: number }> = [
+  { name: "3H", minutes: 180 },
+  { name: "2H", minutes: 120 },
+  { name: "1H", minutes: 60 },
+];
+const CHECKPOINT_WINDOW_MS = 20 * 60_000;
+
+type NewsAudit = {
+  eventKey: string;
+  title: string;
+  releaseAt: number;
+  actual?: string;
+  stages: Partial<Record<NewsCheckpoint, NewsAnalysisEvidence>>;
+};
+
+function makeEventKey(event: EconomicEvent) {
+  return `${event.currency}:${event.dateIso.slice(0, 10)}:${event.title.trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
+
+async function readAudit(eventKey: string): Promise<NewsAudit | null> {
+  const [row] = await db.select().from(systemState).where(eq(systemState.key, `news_analysis:${eventKey}`)).limit(1);
+  return row?.value as unknown as NewsAudit | undefined ?? null;
+}
+
+async function writeAudit(audit: NewsAudit) {
+  const key = `news_analysis:${audit.eventKey}`;
+  await db.insert(systemState).values({ key, value: audit as unknown as Record<string, unknown> })
+    .onConflictDoUpdate({ target: systemState.key, set: { value: audit as unknown as Record<string, unknown>, updatedAt: new Date() } });
+}
+
+/** Runs once per 3H/2H/1H checkpoint from the 15-minute alert cron. */
+export async function processNewsPredictionCheckpoints(feed: EconomicCalendarResult): Promise<number> {
+  if (feed.status !== "LIVE") return 0;
+  const now = Date.now();
+  const candidates = feed.events.filter((event) =>
+    event.currency.trim().toUpperCase() === "USD" &&
+    (event.impact === "High" || event.impact === "Medium") &&
+    event.timestamp > now && event.timestamp - now <= 3 * 60 * 60_000 + CHECKPOINT_WINDOW_MS &&
+    !hasActualPrint(event)
+  ).slice(0, 5);
+
+  let completed = 0;
+  for (const event of candidates) {
+    const eventKey = makeEventKey(event);
+    const audit = await readAudit(eventKey) ?? {
+      eventKey,
+      title: event.title,
+      releaseAt: event.timestamp,
+      stages: {},
+    };
+    const remainingMs = event.timestamp - now;
+    const due = CHECKPOINTS.find((checkpoint) =>
+      Math.abs(remainingMs - checkpoint.minutes * 60_000) <= CHECKPOINT_WINDOW_MS &&
+      !audit.stages[checkpoint.name]
+    );
+    if (!due) continue;
+
+    try {
+      const evidence = await analyseNewsCheckpoint(event, due.name);
+      audit.stages[due.name] = evidence;
+      await writeAudit(audit);
+
+      if (due.name === "1H") {
+        const [existing] = await db.select().from(newsPredictions)
+          .where(eq(newsPredictions.eventKey, eventKey)).limit(1);
+        const values = {
+          title: event.title,
+          currency: event.currency,
+          impact: event.impact,
+          direction: evidence.direction,
+          forecast: event.forecast,
+          previous: event.previous,
+          releaseAt: new Date(event.timestamp),
+          publishedAt: new Date(now),
+          outcome: evidence.direction === "NO_CALL" ? "NO_CALL" as const : "PENDING" as const,
+          assessedAt: evidence.direction === "NO_CALL" ? new Date(now) : null,
+        };
+        if (!existing) {
+          await db.insert(newsPredictions).values({ eventKey, ...values }).onConflictDoNothing();
+        } else if (existing.publishedAt.getTime() < event.timestamp - 2 * 60 * 60_000) {
+          // Replace only legacy forecast-vs-previous placeholders. A staged prediction is immutable.
+          await db.update(newsPredictions).set(values).where(eq(newsPredictions.eventKey, eventKey));
+        }
+      }
+      completed++;
+    } catch (error) {
+      console.error(`News ${due.name} checkpoint failed for ${event.title}:`, error);
+    }
+  }
+  return completed;
+}
 
 export async function publishScheduledPredictions() {
-  const feed = await fetchEconomicCalendar();
-  const now = new Date();
-  if (feed.status === "LIVE") {
-    const rows = feed.events.flatMap((event): Array<typeof newsPredictions.$inferInsert> => {
-      if (event.timestamp <= now.getTime() || hasActualPrint(event)) return [];
-      if (event.currency.trim().toUpperCase() !== "USD" || (event.impact !== "High" && event.impact !== "Medium")) return [];
-      const direction = predictionFor(event) ?? "NO_CALL";
-      // The upstream index can change on refresh. Use the release identity instead.
-      const eventKey = `${event.currency}:${event.dateIso.slice(0, 10)}:${event.title.trim().toLowerCase().replace(/\s+/g, " ")}`;
-      return [{ eventKey, title: event.title, currency: event.currency, impact: event.impact, direction,
-        forecast: event.forecast, previous: event.previous, releaseAt: new Date(event.timestamp), publishedAt: now,
-        outcome: direction === "NO_CALL" ? "NO_CALL" : "PENDING",
-        assessedAt: direction === "NO_CALL" ? now : null,
-      }];
-    });
-    if (rows.length > 0) await db.insert(newsPredictions).values(rows).onConflictDoNothing();
-  }
-  return feed;
+  return fetchEconomicCalendar();
 }
 
 export async function getUpcomingPredictions() {
@@ -38,11 +113,9 @@ export async function getUpcomingPredictions() {
 
 export async function settleNewsPredictions(now = Date.now()) {
   const matureAt = new Date(now - REACTION_WINDOW_MS);
-  // Re-grade legacy FLAT rows from their stored signed move. A published BUY/SELL is never a NO CALL.
   await db.update(newsPredictions).set({
     outcome: sql<"MATCHED" | "OPPOSITE">`CASE WHEN (${newsPredictions.direction} = 'BUY' AND ${newsPredictions.movePct} > 0) OR (${newsPredictions.direction} = 'SELL' AND ${newsPredictions.movePct} < 0) THEN 'MATCHED' ELSE 'OPPOSITE' END`,
   }).where(and(eq(newsPredictions.outcome, "FLAT"), inArray(newsPredictions.direction, ["BUY", "SELL"])));
-  // An old prediction without retrievable intraday candles is never counted as correct or opposite.
   await db.update(newsPredictions).set({ outcome: "UNAVAILABLE", assessedAt: new Date(now) })
     .where(and(eq(newsPredictions.outcome, "PENDING"), lt(newsPredictions.releaseAt, new Date(now - LOOKBACK_MS))));
   const due = await db.select().from(newsPredictions).where(and(
@@ -63,6 +136,17 @@ export async function settleNewsPredictions(now = Date.now()) {
         .where(and(eq(newsPredictions.eventKey, row.eventKey), inArray(newsPredictions.outcome, ["PENDING", "UNAVAILABLE"])));
     }
   });
+
+  // Store the provider's actual print alongside the immutable pre-release checkpoint audit.
+  const calendar = await fetchEconomicCalendar().catch(() => null);
+  if (calendar?.status === "LIVE") {
+    for (const row of due) {
+      const event = calendar.events.find((item) => makeEventKey(item) === row.eventKey && hasActualPrint(item));
+      if (!event) continue;
+      const audit = await readAudit(row.eventKey);
+      if (audit) await writeAudit({ ...audit, actual: event.actual });
+    }
+  }
 }
 
 export async function getPredictionHistory() {
@@ -71,10 +155,14 @@ export async function getPredictionHistory() {
   const rows = await db.select().from(newsPredictions)
     .where(and(lte(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt)))
     .orderBy(desc(newsPredictions.releaseAt), asc(newsPredictions.title)).limit(150);
+  const audits = rows.length ? await db.select().from(systemState)
+    .where(inArray(systemState.key, rows.map((row) => `news_analysis:${row.eventKey}`))) : [];
+  const auditByKey = new Map(audits.map((row) => [row.key.replace(/^news_analysis:/, ""), row.value]));
   return rows.map((row) => ({
     ...row,
+    analysisAudit: auditByKey.get(row.eventKey) ?? null,
     rationale: row.direction === "NO_CALL"
-      ? "Freyr did not issue a directional gold call for this release because it did not meet the supported prediction rules."
+      ? "Freyr did not issue a directional gold call because the staged macro, market-structure and independent ModFlow checks did not meet the required evidence threshold."
       : predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }),
   }));
 }
