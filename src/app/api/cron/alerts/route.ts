@@ -47,6 +47,7 @@ export async function GET(req: NextRequest) {
     const allUsers = await db.select().from(users);
     let scannedUsers = 0;
     let createdAlerts = 0;
+    let createdWeeklyReports = 0;
     let sentPush = 0;
     let failedPush = 0;
 
@@ -115,6 +116,7 @@ export async function GET(req: NextRequest) {
             message,
           });
           createdAlerts++;
+          createdWeeklyReports++;
         }
       }
 
@@ -237,15 +239,26 @@ export async function GET(req: NextRequest) {
       scannedUsers++;
     }
 
+    const scannedAt = new Date().toISOString();
+    console.info("Scheduled alert delivery completed", {
+      scannedUsers,
+      createdAlerts,
+      createdWeeklyReports,
+      sentPush,
+      failedPush,
+      pushConfigured,
+      scannedAt,
+    });
     return NextResponse.json({
       ok: true,
       engine: "modflow",
       scannedUsers,
       createdAlerts,
+      createdWeeklyReports,
       sentPush,
       failedPush,
       pushConfigured,
-      scannedAt: new Date().toISOString(),
+      scannedAt,
     });
   } catch (error) {
     console.error("Scheduled alert delivery failed:", error);
