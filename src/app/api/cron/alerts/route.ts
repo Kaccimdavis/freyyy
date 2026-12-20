@@ -6,7 +6,7 @@ import { db, pool } from "@/db";
 import { alerts, pushDeliveries, pushSubscriptions, signals, users } from "@/db/schema";
 import { fetchEconomicCalendar } from "@/lib/market-data";
 import { getWeekendPerformanceSlot } from "@/lib/market-schedule";
-import { processNewsPredictionCheckpoints } from "@/lib/news-predictions";
+import { processNewsPredictionCheckpoints, settleNewsPredictions } from "@/lib/news-predictions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,6 +62,9 @@ export async function GET(req: NextRequest) {
           return 0;
         })
       : 0;
+    await settleNewsPredictions().catch((error) => {
+      console.error("News prediction settlement failed:", error);
+    });
 
     for (const user of allUsers) {
       const prefs = user.notificationPrefs;
