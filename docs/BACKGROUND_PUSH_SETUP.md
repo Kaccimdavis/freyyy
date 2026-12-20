@@ -37,17 +37,11 @@ In Vercel → Freyr project → Settings → Environment Variables, add these fo
 
 Keep the existing `DATABASE_URL`. Redeploy Production after adding the variables.
 
-## 4. cron-job.org schedule
+## 4. Vercel Cron schedule
 
-Create one job with:
+The repository's `vercel.json` schedules `GET /api/cron/alerts` every five minutes. Vercel Cron sends the `Authorization: Bearer <CRON_SECRET>` header automatically when the Production `CRON_SECRET` environment variable is configured.
 
-- URL: `https://YOUR-PRODUCTION-DOMAIN/api/cron/alerts`
-- Request method: `GET`
-- Schedule: every 5 minutes
-- Request header: `Authorization: Bearer YOUR_CRON_SECRET`
-- Enable failure notifications.
-
-Do not put the secret in the URL or query string. cron-job.org supports custom headers and one-minute schedules on its free service.
+The same endpoint creates weekly performance reports during the Saturday 08:00 and Sunday 20:00 windows in each user's saved timezone. The five-minute schedule is intentional: it supports different user timezones and gives the endpoint multiple chances inside each ten-minute delivery window. Do not add a second external scheduler unless the Vercel Cron schedule is unavailable.
 
 ## 5. Register each phone/browser
 
