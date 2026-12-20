@@ -12,7 +12,7 @@ const CHECKPOINTS: Array<{ name: NewsCheckpoint; minutes: number }> = [
   { name: "2H", minutes: 120 },
   { name: "1H", minutes: 60 },
 ];
-const CHECKPOINT_WINDOW_MS = 30 * 60_000;
+const CHECKPOINT_WINDOW_MS = 20 * 60_000;
 
 type NewsAudit = {
   eventKey: string;
@@ -61,7 +61,7 @@ export async function processNewsPredictionCheckpoints(feed: EconomicCalendarRes
     const due = CHECKPOINTS.find((checkpoint) =>
       Math.abs(remainingMs - checkpoint.minutes * 60_000) <= CHECKPOINT_WINDOW_MS &&
       !audit.stages[checkpoint.name]
-    );
+    ) ?? (remainingMs > 0 && remainingMs < 40 * 60_000 && !audit.stages["1H"] ? CHECKPOINTS[2] : undefined);
 
     if (due) {
       try {
