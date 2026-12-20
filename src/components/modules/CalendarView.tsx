@@ -243,6 +243,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
         </section>
       ) : (
         <section aria-label="Prediction history" className="space-y-5 sm:space-y-6">
+          {historyItems.length > 0 && <div className="grid grid-cols-3 gap-2"><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">HIT RATE</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyHitRate === null ? "—" : `${historyHitRate}%`}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RESOLVED</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyResolved}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">NO CALLS</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyNoCalls}</p></div></div>}
           {history.length === 0 ? <EmptyState title="No prediction outcomes yet" description="Only predictions published before their release enter this history. Older events are not backfilled." /> : history.map(([day, list]) => (
             <section key={day} className="space-y-2.5">
               <SectionLabel>{day}</SectionLabel>
@@ -252,8 +253,9 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
                   badge={<Chip tone={outcome.tone}>{outcome.label}</Chip>}
                   shareAction={item.outcome === "MATCHED" ? <button type="button" title="Share winning prediction" aria-label="Share winning prediction" className="freyr-icon-button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void sharePrediction(item, "HIT"); }}><Share2 size={15} aria-hidden="true" /></button> : undefined}
                   detailLine={<>{item.direction === "NO_CALL" ? "No directional call" : `Gold ${item.direction.toLowerCase()}`}{item.movePct !== null && <><span aria-hidden="true"> · </span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
-                  <Figures forecast={item.forecast} previous={item.previous} />
+                  <Figures forecast={item.forecast} previous={item.previous} actual={item.analysisAudit?.actual} />
                   <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p>
+                  <CheckpointEvidence audit={item.analysisAudit} />
                   <p className="mt-3 text-ink-secondary">Published {formatDateTime(item.publishedAt, timezone, { short: true })}. {item.direction === "NO_CALL" ? "Freyr did not issue a directional gold prediction for this release." : item.outcome === "PENDING" ? "The two-hour reaction window hasn’t closed yet." : item.outcome === "UNAVAILABLE" ? "Gold candles for this window aren’t available yet." : "Compared completed gold candles before the release and two hours after."}</p>
                 </ReleaseCard>;
               })}
