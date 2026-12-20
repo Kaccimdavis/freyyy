@@ -513,7 +513,7 @@ export function SettingsView({
         )}
       </section>
 
-<details className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><Monitor className="h-4 w-4 text-ink-secondary" /><span>Appearance</span></span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5">
+<details open className="freyr-row group overflow-hidden"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2.5 text-[12px] font-semibold text-ink"><Monitor className="h-4 w-4 text-ink-secondary" /><span>Appearance</span></span><ChevronDown className="h-4 w-4 text-ink-tertiary transition-transform group-open:rotate-180" /></summary><div className="border-t border-ink/[0.07] p-3.5">
       <div className="space-y-1.5">
         <SectionLabel className="px-1">Appearance</SectionLabel>
         <div className="freyr-row flex items-center justify-between gap-2 px-3.5 py-2.5">
