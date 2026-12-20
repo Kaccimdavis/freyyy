@@ -6,8 +6,8 @@ import { type EconomicEvent } from "@/lib/market-data";
 import { Chip, DataStatusBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
 
 type Tab = "predictions" | "calendar" | "history";
-type CheckpointEvidence = { direction: "BUY" | "SELL" | "NO_CALL"; score: number; modflow: { confirmed: boolean; explanation: string }; fed: { source: string; explanation: string } };
-type NewsAudit = { actual?: string; stages?: Partial<Record<"3H" | "2H" | "1H", CheckpointEvidence>> };
+type CheckpointSnapshot = { direction: "BUY" | "SELL" | "NO_CALL"; score: number; modflow: { confirmed: boolean; explanation: string }; fed: { source: string; explanation: string } };
+type NewsAudit = { actual?: string; stages?: Partial<Record<"3H" | "2H" | "1H", CheckpointSnapshot>> };
 type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; analysisAudit?: NewsAudit | null };
 type HistoryItem = Omit<Prediction, "currency" | "impact" | "direction"> & { direction: "BUY" | "SELL" | "NO_CALL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "NO_CALL" | "UNAVAILABLE"; movePct: number | null };
 type CalendarData = { events: EconomicEvent[]; status: string; error?: string; fetchedAt: string };
