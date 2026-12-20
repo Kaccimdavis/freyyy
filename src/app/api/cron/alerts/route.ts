@@ -81,7 +81,7 @@ export async function GET(req: NextRequest) {
 
       const reportTimezone = user.timezone && user.timezone !== "UTC" ? user.timezone : "Africa/Kampala";
       const reportSlot = getWeekendPerformanceSlot(new Date(now), reportTimezone);
-      if (reportSlot && pushConfigured && prefs?.browserEnabled) {
+      if (reportSlot && (prefs?.weeklyPerformance ?? true)) {
         const title = `Weekly Gold Performance · ${reportSlot.label} · ${reportSlot.date}`;
         const [existingReport] = await db.select({ id: alerts.id }).from(alerts)
           .where(and(eq(alerts.userId, user.id), eq(alerts.title, title))).limit(1);
@@ -158,7 +158,7 @@ export async function GET(req: NextRequest) {
             MILESTONE: deliveryPrefs.slTpHits ?? true,
             SL_TP: deliveryPrefs.slTpHits ?? true,
             ECONOMIC: true,
-            WEEKLY_PERFORMANCE: true,
+            WEEKLY_PERFORMANCE: deliveryPrefs.weeklyPerformance ?? true,
             ABSORPTION: false,
           };
 
