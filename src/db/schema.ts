@@ -53,6 +53,7 @@ export interface NotificationPreferences {
   liquiditySweeps: boolean;
   bosChoch: boolean;
   economicEvents: boolean;
+  weeklyPerformance: boolean;
   slTpHits: boolean;
   volatility: boolean;
   invalidations: boolean;
