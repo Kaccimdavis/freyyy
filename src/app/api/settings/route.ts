@@ -70,6 +70,7 @@ const UpdateSettingsSchema = z.object({
       liquiditySweeps: z.boolean(),
       bosChoch: z.boolean(),
       economicEvents: z.boolean(),
+      weeklyPerformance: z.boolean().optional().default(true),
       slTpHits: z.boolean(),
       volatility: z.boolean(),
       invalidations: z.boolean(),
