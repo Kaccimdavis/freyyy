@@ -118,11 +118,14 @@ export async function getUpcomingPredictions() {
   const audits = rows.length ? await db.select().from(systemState)
     .where(inArray(systemState.key, rows.map((row) => `news_analysis:${row.eventKey}`))) : [];
   const auditByKey = new Map(audits.map((row) => [row.key.replace(/^news_analysis:/, ""), row.value]));
-  return { predictions: rows.map((row) => {
+  const predictions = rows.flatMap((row) => {
     const audit = auditByKey.get(row.eventKey) as unknown as NewsAudit | undefined;
-    const stageReasons = audit?.stages?.["1H"]?.reasons?.join(" ");
-    return { eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, analysisAudit: audit ?? null, rationale: stageReasons || predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) };
-  }), source: feed.source, status: feed.status, error: feed.error };
+    const finalEvidence = audit?.stages?.["1H"];
+    if (!finalEvidence || finalEvidence.direction !== row.direction || row.direction === "NO_CALL") return [];
+    const stageReasons = finalEvidence.reasons.join(" ");
+    return [{ eventKey: row.eventKey, title: row.title, releaseAt: row.releaseAt, direction: row.direction, currency: row.currency, impact: row.impact, forecast: row.forecast, previous: row.previous, analysisAudit: audit, rationale: stageReasons || predictionRationale({ ...row, direction: row.direction as "BUY" | "SELL" }) }];
+  });
+  return { predictions, source: feed.source, status: feed.status, error: feed.error };
 }
 
 export async function settleNewsPredictions(now = Date.now()) {
