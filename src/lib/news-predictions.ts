@@ -44,8 +44,8 @@ export async function processNewsPredictionCheckpoints(feed: EconomicCalendarRes
   const candidates = feed.events.filter((event) =>
     event.currency.trim().toUpperCase() === "USD" &&
     (event.impact === "High" || event.impact === "Medium") &&
-    event.timestamp > now && event.timestamp - now <= 3 * 60 * 60_000 + CHECKPOINT_WINDOW_MS &&
-    !hasActualPrint(event)
+    event.timestamp > now - CHECKPOINT_WINDOW_MS && event.timestamp - now <= 3 * 60 * 60_000 + CHECKPOINT_WINDOW_MS &&
+    (!hasActualPrint(event) || event.timestamp <= now)
   ).slice(0, 5);
 
   let completed = 0;
