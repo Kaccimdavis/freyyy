@@ -57,16 +57,22 @@ export function getMarketScheduleStatus(symbol: string, at: Date | number = new 
 
 export interface WeekendPerformanceSlot {
   date: string;
-  label: "Morning" | "Evening";
+  label: "Weekend";
 }
 
-/** Hour-wide matching tolerates Vercel Schedules jitter, including the Hobby plan's 15-minute window. */
+/**
+ * Selects one stable, pseudo-random hour across Saturday and Sunday per user/week.
+ * The 15-minute scheduler checks throughout the weekend, while the selected hour
+ * gives each user a different delivery time without relying on stored scheduler state.
+ */
 export function getWeekendPerformanceSlot(
   at: Date | number = new Date(),
-  timezone = "Africa/Kampala"
+  timezone = "Africa/Kampala",
+  userId = "default"
 ): WeekendPerformanceSlot | null {
   const date = at instanceof Date ? at : new Date(at);
   if (!Number.isFinite(date.getTime())) return null;
+
   try {
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
       timeZone: timezone,
@@ -75,15 +81,38 @@ export function getWeekendPerformanceSlot(
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
-      minute: "2-digit",
       hourCycle: "h23",
     }).formatToParts(date).map(({ type, value }) => [type, value]));
-    if (parts.weekday !== "Sat" && parts.weekday !== "Sun") return null;
-    const hour = Number(parts.hour);
-    if (hour !== 8 && hour !== 20) return null;
+
+    const weekdayOffsets: Record<string, number> = {
+      Sat: 0, Sun: 1, Mon: 2, Tue: 3, Wed: 4, Thu: 5, Fri: 6,
+    };
+    const daysSinceSaturday = weekdayOffsets[parts.weekday];
+    if (daysSinceSaturday === undefined) return null;
+
+    const localDay = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+    const saturday = new Date(localDay - daysSinceSaturday * 24 * 60 * 60_000);
+    const saturdayKey = saturday.toISOString().slice(0, 10);
+
+    let hash = 2166136261;
+    for (const character of `${userId}:${timezone}:${saturdayKey}`) {
+      hash ^= character.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    const unsignedHash = hash >>> 0;
+    const targetDayOffset = unsignedHash % 2;
+    const targetHour = Math.floor(unsignedHash / 2) % 24;
+    const targetDate = new Date(localDay - daysSinceSaturday * 24 * 60 * 60_000
+      + targetDayOffset * 24 * 60 * 60_000);
+    const currentDateKey = `${parts.year}-${parts.month}-${parts.day}`;
+
+    if (currentDateKey !== targetDate.toISOString().slice(0, 10) || Number(parts.hour) !== targetHour) {
+      return null;
+    }
+
     return {
-      date: `${parts.year}-${parts.month}-${parts.day}`,
-      label: hour === 8 ? "Morning" : "Evening",
+      date: targetDate.toISOString().slice(0, 10),
+      label: "Weekend",
     };
   } catch {
     return null;
