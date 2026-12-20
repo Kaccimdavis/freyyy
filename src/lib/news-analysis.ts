@@ -20,6 +20,7 @@ export interface NewsAnalysisEvidence {
     liquidity: string;
     orderBlocks: string;
     fairValueGaps: string;
+    positioning: string;
     volatility: string;
   };
   modflow: { confirmed: boolean; direction: "BUY" | "SELL" | null; score: number | null; explanation: string };
@@ -98,6 +99,31 @@ async function fetchFedProxy(): Promise<{ direction: "BUY" | "SELL" | null; expl
   }
 }
 
+type SharedInputs = {
+  fed: Awaited<ReturnType<typeof fetchFedProxy>>;
+  h1: Awaited<ReturnType<typeof fetchCandles>>;
+  m15: Awaited<ReturnType<typeof fetchCandles>>;
+  m5: Awaited<ReturnType<typeof fetchCandles>>;
+  modflow: Awaited<ReturnType<typeof fetchModFlowSignals>> | null;
+  flowMarket: Awaited<ReturnType<typeof fetchModFlowAnalysisMarketData>> | null;
+};
+let sharedInputsAt = 0;
+let sharedInputsPromise: Promise<SharedInputs> | null = null;
+
+function loadSharedInputs(): Promise<SharedInputs> {
+  if (sharedInputsPromise && Date.now() - sharedInputsAt < 45_000) return sharedInputsPromise;
+  sharedInputsAt = Date.now();
+  sharedInputsPromise = Promise.all([
+    fetchFedProxy(),
+    fetchCandles("XAUUSD", "1h"),
+    fetchCandles("XAUUSD", "15m"),
+    fetchCandles("XAUUSD", "5m"),
+    fetchModFlowSignals().catch((error) => { console.error("ModFlow signal confirmation unavailable:", error); return null; }),
+    fetchModFlowAnalysisMarketData().catch((error) => { console.error("ModFlow market-data confirmation unavailable:", error); return null; }),
+  ]).then(([fed, h1, m15, m5, modflow, flowMarket]) => ({ fed, h1, m15, m5, modflow, flowMarket }));
+  return sharedInputsPromise;
+}
+
 function bias(candles: Candle[]): "BUY" | "SELL" | null {
   if (candles.length < 6) return null;
   const recent = candles.slice(-3);
@@ -160,20 +186,7 @@ function sumBook(levels: Array<{ price: number; quantity: number }>) {
 export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: NewsCheckpoint): Promise<NewsAnalysisEvidence> {
   const evaluatedAt = Date.now();
   const macro = economicBias(event);
-  const [fed, h1, m15, m5, modflow, flowMarket] = await Promise.all([
-    fetchFedProxy(),
-    fetchCandles("XAUUSD", "1h"),
-    fetchCandles("XAUUSD", "15m"),
-    fetchCandles("XAUUSD", "5m"),
-    fetchModFlowSignals().catch((error) => {
-      console.error("ModFlow signal confirmation unavailable:", error);
-      return null;
-    }),
-    fetchModFlowAnalysisMarketData().catch((error) => {
-      console.error("ModFlow market-data confirmation unavailable:", error);
-      return null;
-    }),
-  ]);
+  const { fed, h1, m15, m5, modflow, flowMarket } = await loadSharedInputs();
 
   const h1Bias = bias(h1.candles);
   const m15Bias = bias(m15.candles);
@@ -230,6 +243,11 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   ];
 
   const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed ? "DEGRADED" : "LIVE";
+  const recentRanges = m5.candles.slice(-14).map((candle) => candle.high - candle.low);
+  const averageRange = recentRanges.length ? recentRanges.reduce((sum, range) => sum + range, 0) / recentRanges.length : 0;
+  const latestRangeRatio = averageRange > 0 ? (recentRanges.at(-1) ?? 0) / averageRange : null;
+  const volatilityText = latestRangeRatio === null ? "UNAVAILABLE" : latestRangeRatio >= 1.8 ? `EXPANDED · ${latestRangeRatio.toFixed(2)}× recent average` : latestRangeRatio <= 0.6 ? `COMPRESSED · ${latestRangeRatio.toFixed(2)}× recent average` : `NORMAL · ${latestRangeRatio.toFixed(2)}× recent average`;
+  const positioningText = !book ? "L2 depth unavailable; open interest/COT positioning not supplied." : bidSize > 0 && askSize > 0 ? `L2 bid/ask depth ratio ${(bidSize / askSize).toFixed(2)}; this is venue positioning, not global open interest or COT.` : "L2 depth unavailable; open interest/COT positioning not supplied.";
   return {
     direction: qualified ? macro.direction! : "NO_CALL",
     score,
@@ -245,7 +263,8 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
       liquidity: sweep ?? "NO SWEEP",
       orderBlocks: ob ?? "NO CONFIRMATION",
       fairValueGaps: fvg ?? "NO CONFIRMATION",
-      volatility: m5.candles.length >= 15 ? "MEASURED FROM LIVE M5 RANGE" : "UNAVAILABLE",
+      positioning: positioningText,
+      volatility: volatilityText,
     },
     modflow: {
       confirmed: modflowConfirmed,
