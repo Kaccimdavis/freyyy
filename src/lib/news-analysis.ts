@@ -1,6 +1,7 @@
 import type { Candle, EconomicEvent } from "@/lib/market-data";
 import { fetchCandles } from "@/lib/market-data";
 import { fetchModFlowAnalysisMarketData, fetchModFlowSignals } from "@/lib/modflow-client";
+import { macroDirectionFor } from "@/lib/news-rules";
 
 export type NewsDirection = "BUY" | "SELL" | "NO_CALL";
 export type NewsCheckpoint = "3H" | "2H" | "1H";
@@ -26,48 +27,6 @@ export interface NewsAnalysisEvidence {
   modflow: { confirmed: boolean; direction: "BUY" | "SELL" | null; score: number | null; explanation: string };
   reasons: string[];
   dataStatus: "LIVE" | "DEGRADED" | "UNAVAILABLE";
-}
-
-function numberValue(raw: string): { value: number; percent: boolean } | null {
-  const match = raw.trim().replace(/[−–]/g, "-").replaceAll(",", "").match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([%KMBT])?$/i);
-  if (!match) return null;
-  const unit = (match[2] ?? "").toUpperCase();
-  const scale: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
-  const value = Number(match[1]) * (scale[unit] ?? 1);
-  return Number.isFinite(value) ? { value, percent: unit === "%" } : null;
-}
-
-function economicBias(event: EconomicEvent): { direction: "BUY" | "SELL" | null; explanation: string } {
-  const title = event.title.toLowerCase();
-  const forecast = numberValue(event.forecast);
-  const previous = numberValue(event.previous);
-  if (!forecast || !previous || forecast.percent !== previous.percent) {
-    return { direction: null, explanation: "Forecast and previous values are missing or use incompatible units." };
-  }
-  const delta = forecast.value - previous.value;
-  if (Math.abs(delta) < 1e-9) return { direction: null, explanation: "Forecast is unchanged from the previous reading." };
-
-  if (/inventor/.test(title)) {
-    return { direction: null, explanation: "Inventory releases are not assigned a direct USD/gold direction: builds and draws can reflect supply, demand, or seasonal effects." };
-  }
-  if (/import prices|export prices|import price index|export price index/.test(title)) {
-    return { direction: null, explanation: "Import/export price changes have competing inflation, growth, and terms-of-trade effects. A directional call needs a verified market-implied Fed repricing signal." };
-  }
-
-  const isTradeBalance = /trade balance|trade deficit|deficit/.test(title);
-  const inverse = /unemployment|jobless|claims/.test(title);
-  const usdSupportive = isTradeBalance ? delta > 0 : inverse ? delta < 0 : delta > 0;
-  const direction = usdSupportive ? "SELL" : "BUY";
-  const comparison = delta > 0 ? "above" : "below";
-  const driver = isTradeBalance
-    ? "A higher trade balance (or smaller deficit) is treated as USD-supportive."
-    : inverse
-      ? "A lower unemployment/claims reading is treated as USD-supportive."
-      : "A higher reading is treated as USD-supportive for this indicator.";
-  return {
-    direction,
-    explanation: `Calendar consensus/forecast (${event.forecast}) is ${comparison} the previous reading (${event.previous}). ${driver} This is a directional macro hypothesis, not the actual release surprise.`,
-  };
 }
 
 async function fetchFedProxy(): Promise<{ direction: "BUY" | "SELL" | null; explanation: string; source: string }> {
@@ -185,7 +144,7 @@ function sumBook(levels: Array<{ price: number; quantity: number }>) {
 
 export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: NewsCheckpoint): Promise<NewsAnalysisEvidence> {
   const evaluatedAt = Date.now();
-  const macro = economicBias(event);
+  const macro = macroDirectionFor(event);
   const { fed, h1, m15, m5, modflow, flowMarket } = await loadSharedInputs();
 
   const h1Bias = bias(h1.candles);
