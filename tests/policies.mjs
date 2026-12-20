@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isOpenSignal, isTargetHit, statusLabel, shouldFailModFlowScan, shouldReapStaleScanLock } from "../src/lib/signal-policy.ts";
-import { hasActualPrint, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
+import { hasActualPrint, macroDirectionFor, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
 import { getWeekendPerformanceSlot } from "../src/lib/market-schedule.ts";
 
 const start = new Date("2026-11-24T10:00:00Z");
@@ -55,7 +55,7 @@ test("only comparable directional inputs qualify for a news prediction", () => {
   assert.equal(hasActualPrint({ ...data, actual: "0.2%" }), true);
 });
 
-test("news outcomes use completed closes at both reaction-window boundaries", () => {
+test("trade balance and deficit releases use the correct USD direction while ambiguous releases remain NO CALL", () => {\n  assert.equal(macroDirectionFor({ ...data, title: "Trade Balance", category: "General", forecast: "-65B", previous: "-70B" }).direction, "SELL");\n  assert.equal(macroDirectionFor({ ...data, title: "Trade Deficit", category: "General", forecast: "65B", previous: "60B" }).direction, "BUY");\n  assert.equal(macroDirectionFor({ ...data, title: "Business Inventories", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);\n  assert.equal(macroDirectionFor({ ...data, title: "Import Prices m/m", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);\n  assert.equal(macroDirectionFor({ ...data, title: "Export Prices m/m", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);\n});\n\ntest("news outcomes use completed closes at both reaction-window boundaries", () => {
   const release = start.getTime();
   const end = release + REACTION_WINDOW_MS;
   const bars = new Map([
