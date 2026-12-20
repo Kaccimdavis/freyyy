@@ -77,13 +77,15 @@ test("news outcomes use completed closes at both reaction-window boundaries", ()
 });
 
 test("weekly performance notifications are scheduled in Kampala local time", () => {
-  assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T05:02:00Z"), "Africa/Kampala"), {
+  assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T06:02:00Z"), "Africa/Kampala"), {
     date: "2026-11-29",
-    label: "Morning",
+    label: "Sun 1/3",
+    slot: 1,
   });
-  assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T17:02:00Z"), "Africa/Kampala"), {
+  assert.deepEqual(getWeekendPerformanceSlot(new Date("2026-11-29T18:02:00Z"), "Africa/Kampala"), {
     date: "2026-11-29",
-    label: "Evening",
+    label: "Sun 3/3",
+    slot: 3,
   });
   assert.equal(getWeekendPerformanceSlot(new Date("2026-11-29T05:10:00Z"), "Africa/Kampala"), null);
   assert.equal(getWeekendPerformanceSlot(new Date("2026-11-30T05:02:00Z"), "Africa/Kampala"), null);
