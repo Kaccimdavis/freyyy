@@ -42,6 +42,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   liquiditySweeps: true,
   bosChoch: true,
   economicEvents: true,
+  weeklyPerformance: true,
   slTpHits: true,
   volatility: true,
   invalidations: true,
