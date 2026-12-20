@@ -3,6 +3,14 @@
     {
       "path": "/api/cron/signals",
       "schedule": "0 12 * * 1-5"
+    },
+    {
+      "path": "/api/cron/alerts-morning",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/alerts-evening",
+      "schedule": "0 17 * * *"
     }
   ],
   "schedules": {
