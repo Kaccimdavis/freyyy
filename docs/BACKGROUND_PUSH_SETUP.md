@@ -37,11 +37,11 @@ In Vercel → Freyr project → Settings → Environment Variables, add these fo
 
 Keep the existing `DATABASE_URL`. Redeploy Production after adding the variables.
 
-## 4. Vercel Cron schedule
+## 4. Vercel scheduler
 
-The repository's `vercel.json` uses Vercel Schedules to call `GET /api/cron/alerts` every 15 minutes. This cadence works on Hobby as well as Pro and tolerates the Hobby plan's 15-minute scheduling jitter. Vercel Cron sends the `Authorization: Bearer <CRON_SECRET>` header automatically when the Production `CRON_SECRET` environment variable is configured.
+The repository's `vercel.json` calls `GET /api/cron/alerts` every 15 minutes. The weekly performance report is assigned one stable, pseudo-random hour on either Saturday or Sunday for each user, based on the user's timezone and the current week. Different users can therefore receive the report at different weekend times. The selected hour changes each week. There are no fixed morning or evening report times.
 
-Two daily Vercel Cron fallback routes also invoke the same alert handler at 05:00 and 17:00 UTC. These are Kampala's 08:00 morning and 20:00 evening windows. The report slot accepts any minute within the matching hour to tolerate Hobby Cron timing. The same endpoint creates weekly performance reports during the Saturday 08:00 and Sunday 20:00 windows in each user's saved timezone. The 15-minute schedule is intentional: it supports different user timezones and the report window accepts any invocation during the matching local hour. Report creation is idempotent, so repeated calls do not create duplicate weekly reports. Do not add a second external scheduler unless the Vercel Cron schedule is unavailable.
+Vercel Cron sends the `Authorization: Bearer <CRON_SECRET>` header automatically when the Production `CRON_SECRET` environment variable is configured. Report creation is idempotent, so repeated scheduler calls do not create duplicate reports.
 
 ## 5. Register each phone/browser
 
@@ -57,10 +57,9 @@ Each browser/device must enable push separately. If using iPhone, add the websit
 
 ## 6. Verify the scheduler
 
-Use cron-job.org's **Test run**. A successful response from the endpoint contains `ok: true`, `scannedUsers`, `createdAlerts`, `sentPush`, and `pushConfigured: true`.
+A successful response from the endpoint contains `ok: true`, `scannedUsers`, `createdAlerts`, `sentPush`, and `pushConfigured: true`.
 
 If the response is `401`, check the Authorization header. If `pushConfigured` is false, check the VAPID environment variables and redeploy. If `sentPush` is zero, verify that the device has registered a subscription and that its browser notification permission is granted.
-
 
 ## Delivery and retry behavior
 
@@ -68,4 +67,3 @@ If the response is `401`, check the Authorization header. If `pushConfigured` is
 - Each alert/device pair is claimed and tracked independently. Temporary failures retry on a later scan; expired endpoints (404/410) are removed.
 - Current category preferences and the master browser-notification switch are checked before delivery.
 - Web Push is an at-least-once transport: if the provider accepts a push and the server crashes before recording success, a later retry can still produce a duplicate. The notification tag reduces visible duplicates in supporting browsers, but true exactly-once delivery cannot be guaranteed across that failure window.
-- Keep the cron interval at five minutes. A stale delivery claim older than two minutes can be reclaimed after an interrupted run.
