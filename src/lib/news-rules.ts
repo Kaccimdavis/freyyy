@@ -12,6 +12,40 @@ function comparable(raw: string) {
   return Number.isFinite(value) ? { value, percent: unit === "%" } : null;
 }
 
+export function macroDirectionFor(event: EconomicEvent): { direction: "BUY" | "SELL" | null; explanation: string } {
+  const title = event.title.toLowerCase();
+  const forecast = comparable(event.forecast);
+  const previous = comparable(event.previous);
+  if (!forecast || !previous || forecast.percent !== previous.percent) {
+    return { direction: null, explanation: "Forecast and previous values are missing or use incompatible units." };
+  }
+  const delta = forecast.value - previous.value;
+  if (Math.abs(delta) < 1e-9) return { direction: null, explanation: "Forecast is unchanged from the previous reading." };
+  if (/inventor/.test(title)) {
+    return { direction: null, explanation: "Inventory releases are not assigned a direct USD/gold direction: builds and draws can reflect supply, demand, or seasonal effects." };
+  }
+  if (/import prices|export prices|import price index|export price index/.test(title)) {
+    return { direction: null, explanation: "Import/export price changes have competing inflation, growth, and terms-of-trade effects. A directional call needs a verified market-implied Fed repricing signal." };
+  }
+  const explicitDeficit = /deficit/.test(title);
+  const tradeBalance = /trade balance/.test(title);
+  const inverse = /unemployment|jobless|claims/.test(title);
+  const usdSupportive = explicitDeficit ? delta < 0 : tradeBalance ? delta > 0 : inverse ? delta < 0 : delta > 0;
+  const direction = usdSupportive ? "SELL" : "BUY";
+  const comparison = delta > 0 ? "above" : "below";
+  const driver = explicitDeficit
+    ? "A smaller deficit is treated as USD-supportive."
+    : tradeBalance
+      ? "A higher trade balance is treated as USD-supportive."
+      : inverse
+        ? "A lower unemployment/claims reading is treated as USD-supportive."
+        : "A higher reading is treated as USD-supportive for this indicator.";
+  return {
+    direction,
+    explanation: `Calendar consensus/forecast (${event.forecast}) is ${comparison} the previous reading (${event.previous}). ${driver} This is a directional macro hypothesis, not the actual release surprise.`,
+  };
+}
+
 /** Make a conditional directional call only for comparable, supported USD data. */
 export function predictionFor(event: EconomicEvent): "BUY" | "SELL" | null {
   if (event.currency !== "USD" || (event.impact !== "High" && event.impact !== "Medium")) return null;
