@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { newsPredictions, systemState } from "@/db/schema";
 import { fetchCandles, fetchEconomicCalendar, type EconomicCalendarResult, type EconomicEvent } from "./market-data";
 import { analyseNewsCheckpoint, type NewsAnalysisEvidence, type NewsCheckpoint } from "./news-analysis";
-import { hasActualPrint, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
+import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
 
 const LOOKBACK_MS = 15 * 86_400_000;
 const RETRY_MS = 5 * 60_000;
@@ -140,7 +140,7 @@ export async function settleNewsPredictions(now = Date.now()) {
   }
   await db.update(newsPredictions).set({
     outcome: sql<"MATCHED" | "OPPOSITE">`CASE WHEN (${newsPredictions.direction} = 'BUY' AND ${newsPredictions.movePct} > 0) OR (${newsPredictions.direction} = 'SELL' AND ${newsPredictions.movePct} < 0) THEN 'MATCHED' ELSE 'OPPOSITE' END`,
-  }).where(and(eq(newsPredictions.outcome, "FLAT"), inArray(newsPredictions.direction, ["BUY", "SELL"])));
+  }).where(and(eq(newsPredictions.outcome, "FLAT"), inArray(newsPredictions.direction, ["BUY", "SELL"]), sql`abs(${newsPredictions.movePct}) >= ${FLAT_MOVE_THRESHOLD_PCT}`));
   await db.update(newsPredictions).set({ outcome: "UNAVAILABLE", assessedAt: new Date(now) })
     .where(and(eq(newsPredictions.outcome, "PENDING"), lt(newsPredictions.releaseAt, new Date(now - LOOKBACK_MS))));
   const due = await db.select().from(newsPredictions).where(and(
