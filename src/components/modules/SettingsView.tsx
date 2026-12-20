@@ -22,7 +22,6 @@ import type { FeedHealthRecord, Timeframe } from "@/lib/market-data";
 import {
   Button,
   Chip,
-  DataStatusBadge,
   ErrorBanner,
   INPUT_CLS,
   LABEL_CLS,
@@ -155,7 +154,6 @@ export function SettingsView({
   const [timezone, setTimezone] = useState("UTC");
   const [defaultSymbol, setDefaultSymbol] = useState("XAUUSD");
   const [defaultTimeframe, setDefaultTimeframe] = useState<Timeframe>("15m");
-  const [broker, setBroker] = useState<BrokerConfig | null>(null);
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [prefBusy, setPrefBusy] = useState(false);
   const [avatar, setAvatar] = useState("");
@@ -195,7 +193,6 @@ export function SettingsView({
       setTimezone(j.user.timezone);
       setDefaultSymbol(j.user.defaultSymbol);
       setDefaultTimeframe(j.user.defaultTimeframe);
-      setBroker(j.user.brokerConfig);
       setPrefs({ ...j.user.notificationPrefs, weeklyPerformance: j.user.notificationPrefs?.weeklyPerformance ?? true, promos: j.user.notificationPrefs?.promos ?? false });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Unable to load settings");
@@ -578,81 +575,6 @@ export function SettingsView({
           ))}
         </div>
       </div></div></details>
-
-      {/* Services */}
-      {broker && (
-        <div className="space-y-1.5">
-          <SectionLabel className="px-1">Services</SectionLabel>
-          <Row
-            icon={<SlidersHorizontal className="h-4 w-4" />}
-            title="Broker account"
-            subtitle={broker.connected ? `${broker.provider} · ${broker.environment === "demo" ? "Demo" : "Real"} · Reference only` : "No broker connected"}
-            onClick={() => setOpen(open === "broker" ? null : "broker")}
-            expanded={open === "broker"}
-            trailing={<Chip tone={broker.connected ? "accent" : "neutral"}>{broker.connected ? "Configured" : "Off"}</Chip>}
-          >
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className={LABEL_CLS}>Adapter</label>
-                  <select
-                    value={broker.provider}
-                    onChange={(e) =>
-                      setBroker({
-                        ...broker,
-                        provider: e.target.value,
-                        connected: e.target.value !== "Manual only",
-                        verified: false,
-                        authorizedForAuto: false,
-                      })
-                    }
-                    className={INPUT_CLS}
-                  >
-                    <option value="Manual only">Manual only</option>
-                    <option value="Hyperliquid Perps API">Hyperliquid Perps</option>
-                    <option value="OANDA v20 REST">OANDA v20</option>
-                    <option value="MetaTrader 5 Bridge">MT5 bridge</option>
-                    <option value="Interactive Brokers Gateway">Interactive Brokers</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={LABEL_CLS}>Environment</label>
-                  <select value={broker.environment} onChange={(e) => setBroker({ ...broker, environment: e.target.value as "demo" | "live" })} className={INPUT_CLS}>
-                    <option value="demo">Demo</option>
-                    <option value="live">Real</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className={LABEL_CLS}>Account reference</label>
-                <input value={broker.accountId} onChange={(e) => setBroker({ ...broker, accountId: e.target.value })} placeholder="Optional tag — never enter secrets" className={INPUT_CLS} />
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => patch({ brokerConfig: { ...broker, lastCheckedAt: new Date().toISOString() } }, "Broker details saved. Freyr displays signals only and does not place orders.")}>
-                Save
-              </Button>
-            </div>
-          </Row>
-          <Row
-            icon={<BookOpen className="h-4 w-4" />}
-            title="Data feeds"
-            subtitle={`${data.feeds.filter((f) => f.status === "LIVE").length} of ${data.feeds.length} responding`}
-            onClick={() => setOpen(open === "feeds" ? null : "feeds")}
-            expanded={open === "feeds"}
-          >
-            <div className="space-y-1.5">
-              {data.feeds.map((f) => (
-                <div key={f.id} className="freyr-card flex items-center justify-between gap-2 px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-[11px] font-semibold text-ink">{f.name}</div>
-                    <div className="mt-0.5 truncate font-mono text-[9.5px] text-ink-tertiary">{f.endpoint}</div>
-                  </div>
-                  <DataStatusBadge status={f.status} />
-                </div>
-              ))}
-            </div>
-          </Row>
-        </div>
-      )}
 
       {/* Logout at the very bottom */}
       <div className="border-t border-ink/[0.07] pt-3 pb-2">
