@@ -165,8 +165,6 @@ export async function settleNewsPredictions(now = Date.now()) {
 }
 
 export async function getPredictionHistory() {
-  await publishScheduledPredictions();
-  await settleNewsPredictions();
   const rows = await db.select().from(newsPredictions)
     .where(and(lte(newsPredictions.releaseAt, new Date()), lt(newsPredictions.publishedAt, newsPredictions.releaseAt)))
     .orderBy(desc(newsPredictions.releaseAt), asc(newsPredictions.title)).limit(150);
