@@ -3,10 +3,13 @@
     {
       "path": "/api/cron/signals",
       "schedule": "0 12 * * 1-5"
-    },
-    {
-      "path": "/api/cron/alerts",
-      "schedule": "*/5 * * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "alert-delivery": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/alerts",
+      "requestMethod": "GET"
+    }
+  }
 }
