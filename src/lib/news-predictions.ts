@@ -62,38 +62,45 @@ export async function processNewsPredictionCheckpoints(feed: EconomicCalendarRes
       Math.abs(remainingMs - checkpoint.minutes * 60_000) <= CHECKPOINT_WINDOW_MS &&
       !audit.stages[checkpoint.name]
     );
-    if (!due) continue;
 
-    try {
-      const evidence = await analyseNewsCheckpoint(event, due.name);
-      audit.stages[due.name] = evidence;
-      await writeAudit(audit);
+    if (due) {
+      try {
+        const evidence = await analyseNewsCheckpoint(event, due.name);
+        audit.stages[due.name] = evidence;
+        await writeAudit(audit);
+        completed++;
+      } catch (error) {
+        console.error(`News ${due.name} checkpoint failed for ${event.title}:`, error);
+      }
+    }
 
-      if (due.name === "1H") {
+    // Retry final-row persistence on later cron passes if the audit write succeeded first.
+    const finalEvidence = audit.stages["1H"];
+    if (finalEvidence) {
+      try {
         const [existing] = await db.select().from(newsPredictions)
           .where(eq(newsPredictions.eventKey, eventKey)).limit(1);
         const values = {
           title: event.title,
           currency: event.currency,
           impact: event.impact,
-          direction: evidence.direction,
+          direction: finalEvidence.direction,
           forecast: event.forecast,
           previous: event.previous,
           releaseAt: new Date(event.timestamp),
-          publishedAt: new Date(now),
-          outcome: evidence.direction === "NO_CALL" ? "NO_CALL" as const : "PENDING" as const,
-          assessedAt: evidence.direction === "NO_CALL" ? new Date(now) : null,
+          publishedAt: new Date(finalEvidence.evaluatedAt),
+          outcome: finalEvidence.direction === "NO_CALL" ? "NO_CALL" as const : "PENDING" as const,
+          assessedAt: finalEvidence.direction === "NO_CALL" ? new Date(finalEvidence.evaluatedAt) : null,
         };
         if (!existing) {
           await db.insert(newsPredictions).values({ eventKey, ...values }).onConflictDoNothing();
-        } else if (existing.publishedAt.getTime() < event.timestamp - 2 * 60 * 60_000) {
-          // Replace only legacy forecast-vs-previous placeholders. A staged prediction is immutable.
+        } else if (existing.publishedAt.getTime() < finalEvidence.evaluatedAt - 5_000) {
+          // Replace only pre-stage legacy forecasts. The 1H staged prediction is immutable.
           await db.update(newsPredictions).set(values).where(eq(newsPredictions.eventKey, eventKey));
         }
+      } catch (error) {
+        console.error(`Final news prediction persistence failed for ${event.title}:`, error);
       }
-      completed++;
-    } catch (error) {
-      console.error(`News ${due.name} checkpoint failed for ${event.title}:`, error);
     }
   }
   return completed;
