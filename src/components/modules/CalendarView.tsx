@@ -6,7 +6,9 @@ import { type EconomicEvent } from "@/lib/market-data";
 import { Chip, DataStatusBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
 
 type Tab = "predictions" | "calendar" | "history";
-type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string };
+type CheckpointEvidence = { direction: "BUY" | "SELL" | "NO_CALL"; score: number; modflow: { confirmed: boolean; explanation: string }; fed: { source: string; explanation: string } };
+type NewsAudit = { actual?: string; stages?: Partial<Record<"3H" | "2H" | "1H", CheckpointEvidence>> };
+type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; analysisAudit?: NewsAudit | null };
 type HistoryItem = Omit<Prediction, "currency" | "impact" | "direction"> & { direction: "BUY" | "SELL" | "NO_CALL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "NO_CALL" | "UNAVAILABLE"; movePct: number | null };
 type CalendarData = { events: EconomicEvent[]; status: string; error?: string; fetchedAt: string };
 type NewsData = { predictions?: Prediction[]; history?: HistoryItem[]; events?: EconomicEvent[]; status?: string; error?: string; fetchedAt?: string };
@@ -53,6 +55,15 @@ function Figures({ forecast, previous, actual }: { forecast: string; previous: s
   </dl>;
 }
 
+function CheckpointEvidence({ audit }: { audit?: NewsAudit | null }) {
+  const checkpoints = (["3H", "2H", "1H"] as const).flatMap((stage) => audit?.stages?.[stage] ? [[stage, audit.stages[stage]] as const] : []);
+  if (!checkpoints.length && !audit?.actual) return null;
+  return <div className="mt-4 rounded-xl border border-ink/[0.08] p-3">
+    {audit?.actual && <p className="mb-3 text-[12px] text-ink">Actual release: <strong className="font-semibold tabular-nums">{audit.actual}</strong></p>}
+    {checkpoints.length > 0 && <><p className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PRE-RELEASE CHECKPOINTS · CONFLUENCE SCORE, NOT WIN PROBABILITY</p><div className="grid grid-cols-3 gap-2">{checkpoints.map(([stage, evidence]) => <div key={stage} className="rounded-lg bg-ink/[0.035] p-2"><p className="text-[10px] text-ink-tertiary">{stage}</p><p className="mt-1 text-[12px] font-semibold text-ink">{evidence.direction === "NO_CALL" ? "NO CALL" : evidence.direction}</p><p className="mt-0.5 text-[11px] tabular-nums text-ink-secondary">{evidence.score}/100</p><p className="mt-1 text-[10px] text-ink-tertiary">{evidence.modflow.confirmed ? "ModFlow confirmed" : "ModFlow blocked"}</p></div>)}</div></>}
+  </div>;
+}
+
 function modelLabel(title: string) {
   const value = title.toLowerCase();
   if (value.includes("cpi")) return "CPI LEAN MODEL";
@@ -83,6 +94,7 @@ function PredictionModelCard({ item, timezone, onShare }: { item: Prediction; ti
         <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">Rule-based lean</span>
       </div>
       <p className="mt-3 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
+      <CheckpointEvidence audit={item.analysisAudit} />
       <div className="my-4 border-t border-ink/[0.08]" />
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUT</span>
@@ -144,7 +156,13 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
   }, [tab, revision]);
 
   const predictions = useMemo(() => groupByDay(data.predictions?.predictions ?? [], (item) => item.releaseAt, timezone), [data.predictions, timezone]);
-  const history = useMemo(() => groupByDay(data.history?.history ?? [], (item) => item.releaseAt, timezone), [data.history, timezone]);
+  const historyItems = data.history?.history ?? [];
+  const history = useMemo(() => groupByDay(historyItems, (item) => item.releaseAt, timezone), [historyItems, timezone]);
+  const historyWins = historyItems.filter((item) => item.outcome === "MATCHED").length;
+  const historyMisses = historyItems.filter((item) => item.outcome === "OPPOSITE" || item.outcome === "FLAT").length;
+  const historyResolved = historyWins + historyMisses;
+  const historyNoCalls = historyItems.filter((item) => item.outcome === "NO_CALL").length;
+  const historyHitRate = historyResolved ? Math.round((historyWins / historyResolved) * 100) : null;
   const calendar: CalendarData | undefined = data.calendar?.events ? { events: data.calendar.events, status: data.calendar.status ?? "UNAVAILABLE", fetchedAt: data.calendar.fetchedAt ?? "", error: data.calendar.error } : undefined;
   const scheduleEvents = useMemo(() => (calendar?.events ?? []).filter((event) => (event.impact === "High" || event.impact === "Medium") && event.currency.trim().toUpperCase() === "USD"), [calendar]);
   const schedule = groupByDay(scheduleEvents, (item) => item.timestamp, timezone);
