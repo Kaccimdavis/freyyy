@@ -89,7 +89,8 @@ async function fetchEconomicTrend(event: EconomicEvent): Promise<EconomicTrend> 
       return { direction: null, source: `FRED ${spec.series}`, explanation: `${spec.label}: insufficient recent observations for a trend read.` };
     }
     if (spec.mode === "display-only") {
-      return { direction: null, source: `FRED ${spec.series} · ${latest.date}`, explanation: `${spec.label}: recent trend is recorded as context only; it is not assigned a direct USD/gold direction.` };
+      const trendWord = Math.abs(delta) < 1e-9 ? "broadly unchanged" : delta > 0 ? "rising" : "falling";
+      return { direction: null, source: `FRED ${spec.series} · ${latest.date}`, explanation: `${spec.label}: recent trend is ${trendWord}; recorded as context only because it has no reliable one-way USD/gold interpretation.` };
     }
     if (Math.abs(delta) < 1e-9) {
       return { direction: null, source: `FRED ${spec.series} · ${latest.date}`, explanation: `${spec.label}: broadly unchanged over the recent comparison window.` };
