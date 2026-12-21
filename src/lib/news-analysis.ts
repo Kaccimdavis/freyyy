@@ -167,10 +167,21 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   const sellVolume = recentFlow.reduce((sum, c) => sum + c.sell_volume, 0);
   const deltaDirection = buyVolume > sellVolume ? "BUY" : buyVolume < sellVolume ? "SELL" : null;
   const book = flowMarket?.orderbook ?? null;
-  const bidSize = book ? sumBook(book.bids) : 0;
-  const askSize = book ? sumBook(book.asks) : 0;
-  const bookDirection = book && bidSize + askSize > 0 ? (bidSize > askSize ? "BUY" : bidSize < askSize ? "SELL" : null) : null;
-  const modflowConfirmed = Boolean(matchingFlow && deltaDirection === flowDirection && book && bookDirection === flowDirection);
+  const bidSize = book ? sumBook(book.bids.slice(0, 10)) : 0;
+  const askSize = book ? sumBook(book.asks.slice(0, 10)) : 0;
+  const depthRatio = askSize > 0 ? bidSize / askSize : null;
+  const bookDirection = depthRatio !== null && depthRatio >= 1.15 ? "BUY"
+    : depthRatio !== null && depthRatio <= 1 / 1.15 ? "SELL" : null;
+  const modflowConfirmed = Boolean(
+    matchingFlow &&
+    deltaDirection === flowDirection &&
+    book &&
+    bookDirection === flowDirection &&
+    modflow?.operating_mode === "normal" &&
+    modflow.orderbook_fresh === true &&
+    flowMarket?.operating_mode === "normal" &&
+    flowMarket.orderbook_fresh === true
+  );
 
   const scoreParts = [
     [macro.direction, 20],
@@ -187,7 +198,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     ? Math.min(100, scoreParts.reduce((sum, [direction, points]) => sum + (direction === macro.direction ? points : 0), 0))
     : 0;
 
-  const requiredData = Boolean(flowMarket && flowMarket.data_age_ms >= 0 && flowMarket.data_age_ms <= 180_000 && h1Candles.length >= 15 && m15Candles.length >= 15 && m5Candles.length >= 15);
+  const requiredData = Boolean(flowMarket && flowMarket.data_age_ms >= 0 && flowMarket.data_age_ms <= 180_000 && flowMarket.operating_mode === "normal" && flowMarket.orderbook_fresh === true && h1Candles.length >= 15 && m15Candles.length >= 15 && m5Candles.length >= 15);
   const fedAligned = fed.direction === macro.direction;
   const marketAligned = h1Bias === macro.direction && m15Bias === macro.direction && m5Momentum === macro.direction;
   const modflowAligned = modflowConfirmed && flowDirection === macro.direction;
@@ -203,12 +214,12 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     `ModFlow: ${modflowConfirmed ? `confirmed ${flowDirection} (score ${matchingFlow?.composite_score})` : "no independent directional confirmation"}.`,
   ];
 
-  const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed || !flowMarket.orderbook ? "DEGRADED" : "LIVE";
+  const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed ? "DEGRADED" : "LIVE";
   const recentRanges = m5Candles.slice(-14).map((candle) => candle.high - candle.low);
   const averageRange = recentRanges.length ? recentRanges.reduce((sum, range) => sum + range, 0) / recentRanges.length : 0;
   const latestRangeRatio = averageRange > 0 ? (recentRanges.at(-1) ?? 0) / averageRange : null;
   const volatilityText = latestRangeRatio === null ? "UNAVAILABLE" : latestRangeRatio >= 1.8 ? `EXPANDED · ${latestRangeRatio.toFixed(2)}× recent average` : latestRangeRatio <= 0.6 ? `COMPRESSED · ${latestRangeRatio.toFixed(2)}× recent average` : `NORMAL · ${latestRangeRatio.toFixed(2)}× recent average`;
-  const positioningText = !book ? "L2 depth unavailable; open interest/COT positioning not supplied." : bidSize > 0 && askSize > 0 ? `L2 bid/ask depth ratio ${(bidSize / askSize).toFixed(2)}; this is venue positioning, not global open interest or COT.` : "L2 depth unavailable; open interest/COT positioning not supplied.";
+  const positioningText = !book ? "Fresh L2 depth unavailable; open interest/COT positioning not supplied." : bidSize > 0 && askSize > 0 ? `Top-10 L2 bid/ask depth ratio ${(bidSize / askSize).toFixed(2)}; confirmation threshold is 1.15 / 0.87. Venue-specific, not global open interest or COT.` : "L2 depth unavailable; open interest/COT positioning not supplied.";
   return {
     direction: qualified ? macro.direction! : "NO_CALL",
     score,
