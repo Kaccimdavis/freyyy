@@ -2,7 +2,7 @@ export type FredTrendMode = "level" | "monthly-change" | "yoy" | "quarterly" | "
 
 export function trendDelta(values: number[], mode: FredTrendMode): number | null {
   if (values.some((value) => !Number.isFinite(value))) return null;
-  if (mode === "display-only") return null;
+  if (mode === "display-only") return values.length >= 4 ? values.at(-1)! - values.at(-4)! : null;
   if (mode === "level") return values.length >= 4 ? values.at(-1)! - values.at(-4)! : null;
   if (mode === "monthly-change") {
     if (values.length < 7) return null;
