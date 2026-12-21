@@ -31,7 +31,7 @@ export function macroDirectionFor(event: EconomicEvent): { direction: "BUY" | "S
   const explicitDeficit = /deficit/.test(title);
   const tradeBalance = /trade balance/.test(title);
   const inverse = /unemployment|jobless|claims/.test(title);
-  const usdSupportive = explicitDeficit ? delta < 0 : tradeBalance ? delta > 0 : inverse ? delta < 0 : delta > 0;
+  const usdSupportive = explicitDeficit ? Math.abs(forecast.value) < Math.abs(previous.value) : tradeBalance ? delta > 0 : inverse ? delta < 0 : delta > 0;
   const direction = usdSupportive ? "SELL" : "BUY";
   const comparison = delta > 0 ? "above" : "below";
   const driver = explicitDeficit
