@@ -5,7 +5,7 @@ import { fetchEconomicCalendar, type EconomicCalendarResult, type EconomicEvent 
 import { fetchModFlowAnalysisMarketData } from "./modflow-client";
 import { aggregateModFlowCandles } from "./news-candles";
 import { analyseNewsCheckpoint, type NewsAnalysisEvidence, type NewsCheckpoint } from "./news-analysis";
-import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionRationale, REACTION_WINDOW_MS, sameNewsMarketSource, scoreNewsReaction } from "./news-rules";
+import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionRationale, sameNewsMarketSource, scoreNewsReaction } from "./news-rules";
 
 const LOOKBACK_MS = 15 * 86_400_000;
 const RETRY_MS = 5 * 60_000;
