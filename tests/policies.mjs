@@ -81,6 +81,16 @@ test("news timeframes aggregate complete candles from the same ModFlow Gold feed
   assert.equal(aggregateModFlowCandles(rows.slice(1), 60).length, 0);
 });
 
+test("recent economic trend calculations compare acceleration and year-over-year inflation", async () => {
+  const { trendDelta } = await import("../src/lib/news-trends.ts");
+  assert.equal(trendDelta([100, 101, 102, 104], "level"), 4);
+  assert.equal(trendDelta([100, 102, 104, 106, 110, 114, 118], "monthly-change"), 2);
+  assert.equal(trendDelta([100, 101, 102], "monthly-change"), null);
+  assert.equal(trendDelta([100, 101, 102, 103], "display-only"), null);
+  const inflation = Array.from({ length: 16 }, (_, index) => 100 + index * (index < 13 ? 0.5 : 1.5));
+  assert.ok(trendDelta(inflation, "yoy") > 0);
+});
+
 test("trade balance and deficit releases use the correct USD direction while ambiguous releases remain NO CALL", () => {
   assert.equal(macroDirectionFor({ ...data, title: "Trade Balance", category: "General", forecast: "-65B", previous: "-70B" }).direction, "SELL");
   assert.equal(macroDirectionFor({ ...data, title: "Trade Deficit", category: "General", forecast: "65B", previous: "60B" }).direction, "BUY");
