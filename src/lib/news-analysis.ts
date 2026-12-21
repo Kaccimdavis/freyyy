@@ -1,5 +1,4 @@
 import type { Candle, EconomicEvent } from "@/lib/market-data";
-import { fetchCandles } from "@/lib/market-data";
 import { fetchModFlowAnalysisMarketData, fetchModFlowSignals } from "@/lib/modflow-client";
 import { macroDirectionFor } from "@/lib/news-rules";
 
@@ -61,12 +60,45 @@ async function fetchFedProxy(): Promise<{ direction: "BUY" | "SELL" | null; expl
 
 type SharedInputs = {
   fed: Awaited<ReturnType<typeof fetchFedProxy>>;
-  h1: Awaited<ReturnType<typeof fetchCandles>>;
-  m15: Awaited<ReturnType<typeof fetchCandles>>;
-  m5: Awaited<ReturnType<typeof fetchCandles>>;
   modflow: Awaited<ReturnType<typeof fetchModFlowSignals>> | null;
   flowMarket: Awaited<ReturnType<typeof fetchModFlowAnalysisMarketData>> | null;
 };
+
+const MINUTE_MS = 60_000;
+
+/** Build only complete UTC-aligned bars from ModFlow's closed one-minute candles. */
+export function aggregateModFlowCandles(
+  source: Awaited<ReturnType<typeof fetchModFlowAnalysisMarketData>>["candles"],
+  minutes: number,
+): Candle[] {
+  const width = minutes * MINUTE_MS;
+  const buckets = new Map<number, typeof source>();
+  for (const candle of source) {
+    const start = Math.floor(candle.timestamp_ms / width) * width;
+    const rows = buckets.get(start) ?? [];
+    rows.push(candle);
+    buckets.set(start, rows);
+  }
+  return [...buckets.entries()]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([time, rows]) => {
+      const ordered = [...rows].sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+      if (ordered.length !== minutes) return [];
+      if (ordered.some((row, index) => row.timestamp_ms !== time + index * MINUTE_MS)) return [];
+      const first = ordered[0];
+      const last = ordered.at(-1)!;
+      return [{
+        time,
+        open: first.open,
+        high: Math.max(...ordered.map((row) => row.high)),
+        low: Math.min(...ordered.map((row) => row.low)),
+        close: last.close,
+        volume: ordered.reduce((sum, row) => sum + row.volume, 0),
+        buyVolume: ordered.reduce((sum, row) => sum + row.buy_volume, 0),
+        sellVolume: ordered.reduce((sum, row) => sum + row.sell_volume, 0),
+      }];
+    });
+}
 let sharedInputsAt = 0;
 let sharedInputsPromise: Promise<SharedInputs> | null = null;
 
@@ -75,12 +107,9 @@ function loadSharedInputs(): Promise<SharedInputs> {
   sharedInputsAt = Date.now();
   sharedInputsPromise = Promise.all([
     fetchFedProxy(),
-    fetchCandles("XAUUSD", "1h"),
-    fetchCandles("XAUUSD", "15m"),
-    fetchCandles("XAUUSD", "5m"),
     fetchModFlowSignals().catch((error) => { console.error("ModFlow signal confirmation unavailable:", error); return null; }),
     fetchModFlowAnalysisMarketData().catch((error) => { console.error("ModFlow market-data confirmation unavailable:", error); return null; }),
-  ]).then(([fed, h1, m15, m5, modflow, flowMarket]) => ({ fed, h1, m15, m5, modflow, flowMarket }));
+  ]).then(([fed, modflow, flowMarket]) => ({ fed, modflow, flowMarket }));
   return sharedInputsPromise;
 }
 
@@ -146,14 +175,20 @@ function sumBook(levels: Array<{ price: number; quantity: number }>) {
 export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: NewsCheckpoint): Promise<NewsAnalysisEvidence> {
   const evaluatedAt = Date.now();
   const macro = macroDirectionFor(event);
-  const { fed, h1, m15, m5, modflow, flowMarket } = await loadSharedInputs();
+  const { fed, modflow, flowMarket } = await loadSharedInputs();
+  // All chart timeframes now come from the same live Gold feed as ModFlow, not a
+  // separate PAXG proxy. Incomplete minute buckets are discarded before analysis.
+  const minuteCandles = flowMarket?.candles ?? [];
+  const h1Candles = aggregateModFlowCandles(minuteCandles, 60);
+  const m15Candles = aggregateModFlowCandles(minuteCandles, 15);
+  const m5Candles = aggregateModFlowCandles(minuteCandles, 5);
 
-  const h1Bias = bias(h1.candles);
-  const m15Bias = bias(m15.candles);
-  const m5Momentum = momentum(m5.candles);
-  const sweep = liquiditySweep(m5.candles);
-  const ob = orderBlock(m5.candles);
-  const fvg = fairValueGap(m5.candles);
+  const h1Bias = bias(h1Candles);
+  const m15Bias = bias(m15Candles);
+  const m5Momentum = momentum(m5Candles);
+  const sweep = liquiditySweep(m5Candles);
+  const ob = orderBlock(m5Candles);
+  const fvg = fairValueGap(m5Candles);
 
   const modflowEvents = modflow ? [...modflow.signals, ...modflow.pending_events]
     .filter((item) => item.symbol === "XAUUSDT" && Date.now() - item.timestamp_ms >= 0 && Date.now() - item.timestamp_ms <= 180_000)
@@ -169,7 +204,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   const bidSize = book ? sumBook(book.bids) : 0;
   const askSize = book ? sumBook(book.asks) : 0;
   const bookDirection = book && bidSize + askSize > 0 ? (bidSize > askSize ? "BUY" : bidSize < askSize ? "SELL" : null) : null;
-  const modflowConfirmed = Boolean(matchingFlow && deltaDirection === flowDirection && (!book || bookDirection === flowDirection));
+  const modflowConfirmed = Boolean(matchingFlow && deltaDirection === flowDirection && book && bookDirection === flowDirection);
 
   const scoreParts = [
     [macro.direction, 20],
@@ -186,7 +221,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     ? Math.min(100, scoreParts.reduce((sum, [direction, points]) => sum + (direction === macro.direction ? points : 0), 0))
     : 0;
 
-  const requiredData = [h1, m15, m5].every((series) => series.candles.length >= 15 && series.status === "LIVE");
+  const requiredData = Boolean(flowMarket && flowMarket.data_age_ms >= 0 && flowMarket.data_age_ms <= 180_000 && h1Candles.length >= 15 && m15Candles.length >= 15 && m5Candles.length >= 15);
   const fedAligned = fed.direction === macro.direction;
   const marketAligned = h1Bias === macro.direction && m15Bias === macro.direction && m5Momentum === macro.direction;
   const modflowAligned = modflowConfirmed && flowDirection === macro.direction;
@@ -202,8 +237,8 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     `ModFlow: ${modflowConfirmed ? `confirmed ${flowDirection} (score ${matchingFlow?.composite_score})` : "no independent directional confirmation"}.`,
   ];
 
-  const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed ? "DEGRADED" : "LIVE";
-  const recentRanges = m5.candles.slice(-14).map((candle) => candle.high - candle.low);
+  const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed || !flowMarket.orderbook ? "DEGRADED" : "LIVE";
+  const recentRanges = m5Candles.slice(-14).map((candle) => candle.high - candle.low);
   const averageRange = recentRanges.length ? recentRanges.reduce((sum, range) => sum + range, 0) / recentRanges.length : 0;
   const latestRangeRatio = averageRange > 0 ? (recentRanges.at(-1) ?? 0) / averageRange : null;
   const volatilityText = latestRangeRatio === null ? "UNAVAILABLE" : latestRangeRatio >= 1.8 ? `EXPANDED · ${latestRangeRatio.toFixed(2)}× recent average` : latestRangeRatio <= 0.6 ? `COMPRESSED · ${latestRangeRatio.toFixed(2)}× recent average` : `NORMAL · ${latestRangeRatio.toFixed(2)}× recent average`;
@@ -217,7 +252,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     macro: { direction: macro.direction, explanation: macro.explanation, consensus: event.forecast, previous: event.previous },
     fed,
     market: {
-      source: `${h1.source} · ${h1.providerSymbol}`,
+      source: flowMarket ? `${flowMarket.source} · ${flowMarket.provider_symbol}` : "UNAVAILABLE",
       h1: h1Bias ?? "NEUTRAL",
       m15: m15Bias ?? "NEUTRAL",
       m5: m5Momentum ?? "NO DISPLACEMENT",
