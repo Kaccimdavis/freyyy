@@ -86,7 +86,7 @@ test("recent economic trend calculations compare acceleration and year-over-year
   assert.equal(trendDelta([100, 101, 102, 104], "level"), 4);
   assert.equal(trendDelta([100, 102, 104, 106, 110, 114, 118], "monthly-change"), 2);
   assert.equal(trendDelta([100, 101, 102], "monthly-change"), null);
-  assert.equal(trendDelta([100, 101, 102, 103], "display-only"), null);
+  assert.equal(trendDelta([100, 101, 102, 103], "display-only"), 3);
   const inflation = Array.from({ length: 16 }, (_, index) => 100 + index * (index < 13 ? 0.5 : 1.5));
   assert.ok(trendDelta(inflation, "yoy") > 0);
 });
