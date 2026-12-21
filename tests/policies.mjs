@@ -106,25 +106,25 @@ test("news outcomes are graded only against the exact prediction Gold feed", () 
   assert.equal(sameNewsMarketSource(undefined, "Binance USDⓈ-M XAUUSDT · XAUUSDT"), false);
 });
 
-test("news outcomes use completed closes at both reaction-window boundaries", () => {
+test("news outcomes confirm on the first completed five-minute candle after release", () => {
   const release = start.getTime();
-  const end = Math.floor(release / REACTION_BAR_MS) * REACTION_BAR_MS + REACTION_BAR_MS;
+  const releaseBar = Math.floor(release / REACTION_BAR_MS) * REACTION_BAR_MS;
+  const confirmationAt = releaseBar + REACTION_BAR_MS;
   const bars = new Map([
-    [release - REACTION_BAR_MS, { close: 3700 }],
-    [end - REACTION_BAR_MS, { close: 3675 }],
-    [end, { close: 3900 }],
+    [releaseBar - REACTION_BAR_MS, { close: 3700 }],
+    [releaseBar, { close: 3675 }],
   ]);
-  assert.equal(scoreNewsReaction(bars, release, "SELL", end - 1), null);
-  assert.equal(scoreNewsReaction(bars, release, "SELL", end).outcome, "MATCHED");
-  assert.equal(scoreNewsReaction(bars, release, "BUY", end).outcome, "OPPOSITE");
-  bars.delete(end - REACTION_BAR_MS);
-  assert.equal(scoreNewsReaction(bars, release, "BUY", end), null);
-  bars.set(end - REACTION_BAR_MS, { close: 3701 });
-  assert.equal(scoreNewsReaction(bars, release, "BUY", end).outcome, "MATCHED");
-  assert.equal(scoreNewsReaction(bars, release, "SELL", end).outcome, "OPPOSITE");
-  bars.set(end - REACTION_BAR_MS, { close: 3700 });
-  assert.equal(scoreNewsReaction(bars, release, "BUY", end).outcome, "FLAT");
-  assert.equal(scoreNewsReaction(bars, release, "SELL", end).outcome, "FLAT");
+  assert.equal(scoreNewsReaction(bars, release, "SELL", confirmationAt - 1), null);
+  assert.equal(scoreNewsReaction(bars, release, "SELL", confirmationAt).outcome, "MATCHED");
+  assert.equal(scoreNewsReaction(bars, release, "BUY", confirmationAt).outcome, "OPPOSITE");
+  bars.delete(releaseBar);
+  assert.equal(scoreNewsReaction(bars, release, "BUY", confirmationAt), null);
+  bars.set(releaseBar, { close: 3701 });
+  assert.equal(scoreNewsReaction(bars, release, "BUY", confirmationAt).outcome, "MATCHED");
+  assert.equal(scoreNewsReaction(bars, release, "SELL", confirmationAt).outcome, "OPPOSITE");
+  bars.set(releaseBar, { close: 3700 });
+  assert.equal(scoreNewsReaction(bars, release, "BUY", confirmationAt).outcome, "FLAT");
+  assert.equal(scoreNewsReaction(bars, release, "SELL", confirmationAt).outcome, "FLAT");
 });
 
 test("weekly performance notifications are scheduled in Kampala local time", () => {
