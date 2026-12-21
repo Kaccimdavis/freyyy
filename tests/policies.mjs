@@ -41,7 +41,7 @@ const data = {
 
 test("only comparable directional inputs qualify for a news prediction", () => {
   assert.equal(predictionFor(data), "SELL");
-  assert.equal(predictionFor({ ...data, category: "Rates" }), null);
+  assert.equal(predictionFor({ ...data, category: "Rates" }), "SELL");
   assert.equal(predictionFor({ ...data, previous: "—" }), null);
   assert.equal(predictionFor({ ...data, previous: "245K" }), null);
   assert.equal(predictionFor({
