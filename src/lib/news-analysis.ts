@@ -2,6 +2,7 @@ import type { Candle, EconomicEvent } from "@/lib/market-data";
 import { fetchModFlowAnalysisMarketData, fetchModFlowSignals } from "@/lib/modflow-client";
 import { macroDirectionFor } from "@/lib/news-rules";
 import { aggregateModFlowCandles } from "./news-candles";
+import { trendDelta, type FredTrendMode } from "./news-trends";
 
 export type NewsDirection = "BUY" | "SELL" | "NO_CALL";
 export type NewsCheckpoint = "3H" | "2H" | "1H";
@@ -30,7 +31,6 @@ export interface NewsAnalysisEvidence {
   dataStatus: "LIVE" | "DEGRADED" | "UNAVAILABLE";
 }
 
-type FredTrendMode = "level" | "monthly-change" | "yoy" | "quarterly" | "display-only";
 type FredTrendSpec = { series: string; label: string; mode: FredTrendMode; inverse?: boolean };
 type FredObservation = { date: string; value: number };
 type EconomicTrend = { direction: "BUY" | "SELL" | null; source: string; explanation: string };
@@ -77,42 +77,13 @@ function fetchFredObservations(series: string): Promise<FredObservation[]> {
   return promise;
 }
 
-function trendDelta(observations: FredObservation[], mode: FredTrendMode): number | null {
-  const values = observations.map((item) => item.value);
-  if (mode === "display-only") return null;
-  if (mode === "level") return values.length >= 4 ? values.at(-1)! - values.at(-4)! : null;
-  if (mode === "monthly-change") {
-    if (values.length < 7) return null;
-    const changes = values.slice(1).map((value, index) => value - values[index]);
-    const prior = changes.slice(-6, -3).reduce((sum, value) => sum + value, 0) / 3;
-    const recent = changes.slice(-3).reduce((sum, value) => sum + value, 0) / 3;
-    return recent - prior;
-  }
-  if (mode === "yoy") {
-    if (values.length < 16) return null;
-    const yoy = values.slice(-3).map((value, index) => {
-      const prior = values[values.length - 15 + index];
-      return prior > 0 ? (value / prior - 1) * 100 : NaN;
-    });
-    return Number.isFinite(yoy[2]) && Number.isFinite(yoy[0]) ? yoy[2] - yoy[0] : null;
-  }
-  if (mode === "quarterly") {
-    if (values.length < 6) return null;
-    const growth = values.slice(-4).map((value, index) => {
-      const prior = values[values.length - 5 + index];
-      return prior > 0 ? (value / prior - 1) * 100 : NaN;
-    });
-    return Number.isFinite(growth[3]) && Number.isFinite(growth[0]) ? growth[3] - growth[0] : null;
-  }
-  return null;
-}
 
 async function fetchEconomicTrend(event: EconomicEvent): Promise<EconomicTrend> {
   const spec = fredTrendSpec(event);
   if (!spec) return { direction: null, source: "FRED · no mapped series", explanation: "No directly comparable public FRED series is mapped to this release." };
   try {
     const observations = await fetchFredObservations(spec.series);
-    const delta = trendDelta(observations, spec.mode);
+    const delta = trendDelta(observations.map((item) => item.value), spec.mode);
     const latest = observations.at(-1);
     if (!latest || delta === null) {
       return { direction: null, source: `FRED ${spec.series}`, explanation: `${spec.label}: insufficient recent observations for a trend read.` };
