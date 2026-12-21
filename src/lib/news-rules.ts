@@ -101,6 +101,10 @@ export function hasActualPrint(event: EconomicEvent) {
   return value !== "" && !/^(?:—|–|-|pending|n\/a|na)$/i.test(value);
 }
 
+export function sameNewsMarketSource(expected: string | undefined, current: string | undefined): boolean {
+  return Boolean(expected && current && expected.trim() === current.trim());
+}
+
 /** Compare the same two completed five-minute closes for every prediction; never substitute a current quote. */
 export function scoreNewsReaction(candles: ReadonlyMap<number, Candle>, releaseAt: number, direction: "BUY" | "SELL", now: number) {
   const end = releaseAt + REACTION_WINDOW_MS;
