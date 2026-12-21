@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { newsPredictions, systemState } from "@/db/schema";
-import { fetchCandles, fetchEconomicCalendar, type EconomicCalendarResult, type EconomicEvent } from "./market-data";
+import { fetchEconomicCalendar, type EconomicCalendarResult, type EconomicEvent } from "./market-data";
+import { fetchModFlowAnalysisMarketData } from "./modflow-client";
+import { aggregateModFlowCandles } from "./news-candles";
 import { analyseNewsCheckpoint, type NewsAnalysisEvidence, type NewsCheckpoint } from "./news-analysis";
-import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "./news-rules";
+import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionRationale, REACTION_BAR_MS, REACTION_WINDOW_MS, sameNewsMarketSource, scoreNewsReaction } from "./news-rules";
 
 const LOOKBACK_MS = 15 * 86_400_000;
 const RETRY_MS = 5 * 60_000;
@@ -149,16 +151,35 @@ export async function settleNewsPredictions(now = Date.now()) {
     or(isNull(newsPredictions.assessedAt), lt(newsPredictions.assessedAt, new Date(now - RETRY_MS))),
   )).orderBy(asc(newsPredictions.releaseAt)).limit(120);
   if (!due.length) return;
-  const chartStart = Math.floor(due[0].releaseAt.getTime() / REACTION_BAR_MS) * REACTION_BAR_MS - REACTION_BAR_MS;
-  const chartEnd = Math.floor((due[due.length - 1].releaseAt.getTime() + REACTION_WINDOW_MS) / REACTION_BAR_MS) * REACTION_BAR_MS;
-  const series = await fetchCandles("XAUUSD", "5m", chartStart, chartEnd);
-  const candlesByTime = new Map(series.candles.map((candle) => [candle.time, candle]));
+  // Grade against the exact ModFlow Gold feed used by the 1H prediction, never a separate PAXG proxy.
+  const [flowMarket, audits] = await Promise.all([
+    fetchModFlowAnalysisMarketData().catch((error) => {
+      console.error("ModFlow reaction candles unavailable:", error);
+      return null;
+    }),
+    db.select().from(systemState)
+      .where(inArray(systemState.key, due.map((row) => `news_analysis:${row.eventKey}`))),
+  ]);
+  const auditByKey = new Map(audits.map((row) => [row.key.replace(/^news_analysis:/, ""), row.value as unknown as NewsAudit]));
+  const currentSource = flowMarket ? `${flowMarket.source} · ${flowMarket.provider_symbol}` : undefined;
+  const m5Candles = flowMarket ? aggregateModFlowCandles(flowMarket.candles, 5) : [];
+  const candlesByTime = new Map(m5Candles.map((candle) => [candle.time, candle]));
+  const marketFresh = Boolean(flowMarket && flowMarket.data_age_ms >= 0 && flowMarket.data_age_ms <= 180_000);
+
   await db.transaction(async (tx) => {
     for (const row of due) {
       if (row.direction === "NO_CALL") continue;
-      const result = scoreNewsReaction(candlesByTime, row.releaseAt.getTime(), row.direction, now);
-      await tx.update(newsPredictions).set({ outcome: result?.outcome ?? "UNAVAILABLE", movePct: result?.movePct ?? null, assessedAt: new Date(now) })
-        .where(and(eq(newsPredictions.eventKey, row.eventKey), inArray(newsPredictions.outcome, ["PENDING", "UNAVAILABLE"])));
+      const audit = auditByKey.get(row.eventKey);
+      const expectedSource = audit?.stages?.["1H"]?.market?.source;
+      const sourceMatches = sameNewsMarketSource(expectedSource, currentSource);
+      const result = marketFresh && sourceMatches
+        ? scoreNewsReaction(candlesByTime, row.releaseAt.getTime(), row.direction, now)
+        : null;
+      await tx.update(newsPredictions).set({
+        outcome: result?.outcome ?? "UNAVAILABLE",
+        movePct: result?.movePct ?? null,
+        assessedAt: new Date(now),
+      }).where(and(eq(newsPredictions.eventKey, row.eventKey), inArray(newsPredictions.outcome, ["PENDING", "UNAVAILABLE"])));
     }
   });
 
