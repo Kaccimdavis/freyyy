@@ -1,6 +1,6 @@
 import type { Candle, EconomicEvent } from "@/lib/market-data";
 
-export const REACTION_WINDOW_MS = 2 * 60 * 60_000;
+export const REACTION_WINDOW_MS = 5 * 60_000;
 export const REACTION_BAR_MS = 5 * 60_000;
 export const FLAT_MOVE_THRESHOLD_PCT = 0.02;
 
@@ -105,13 +105,13 @@ export function sameNewsMarketSource(expected: string | undefined, current: stri
   return Boolean(expected && current && expected.trim() === current.trim());
 }
 
-/** Compare the same two completed five-minute closes for every prediction; never substitute a current quote. */
+/** Confirm against the first completed five-minute Gold candle after release; never substitute a live quote. */
 export function scoreNewsReaction(candles: ReadonlyMap<number, Candle>, releaseAt: number, direction: "BUY" | "SELL", now: number) {
-  const end = releaseAt + REACTION_WINDOW_MS;
-  if (now < end) return null;
-  const closeAtOrBefore = (timestamp: number) => candles.get(Math.floor(timestamp / REACTION_BAR_MS) * REACTION_BAR_MS - REACTION_BAR_MS)?.close;
-  const before = closeAtOrBefore(releaseAt);
-  const after = closeAtOrBefore(end);
+  const afterBarStart = Math.floor(releaseAt / REACTION_BAR_MS) * REACTION_BAR_MS;
+  const confirmationAt = afterBarStart + REACTION_BAR_MS;
+  if (now < confirmationAt) return null;
+  const before = candles.get(afterBarStart - REACTION_BAR_MS)?.close;
+  const after = candles.get(afterBarStart)?.close;
   if (before === undefined || after === undefined || !Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after <= 0) return null;
   const movePct = ((after - before) / before) * 100;
   // A published BUY/SELL is graded against the observed direction. NO_CALL is reserved for records with no directional prediction.
