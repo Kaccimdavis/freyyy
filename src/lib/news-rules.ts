@@ -52,9 +52,10 @@ export function predictionFor(event: EconomicEvent): "BUY" | "SELL" | null {
   if (event.currency !== "USD" || (event.impact !== "High" && event.impact !== "Medium")) return null;
   const title = event.title.toLowerCase();
   const family = event.category;
-  if (!(family === "Inflation" || family === "Employment" || family === "Growth" || /consumer confidence/.test(title))) return null;
-  // Exclude balances and mixed releases where a larger figure is not a reliable directional input.
-  if (/(trade balance|inventor|deficit|import prices|export prices)/.test(title)) return null;
+  if (!(family === "Central Bank" || family === "Rates" || family === "Inflation" || family === "Employment" || family === "Growth" || /consumer confidence/.test(title))) return null;
+  // Inventory and cross-border price releases have mixed effects; trade balance/deficit
+  // releases are tradable and use their dedicated sign-aware rules in macroDirectionFor.
+  if (/(inventor|import prices|export prices)/.test(title)) return null;
   const forecast = comparable(event.forecast);
   const prior = comparable(event.previous);
   if (!forecast || !prior || forecast.percent !== prior.percent) return null;
