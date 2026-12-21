@@ -40,6 +40,7 @@ export interface ModFlowSignalSnapshot {
   symbol: "XAUUSD";
   source: string;
   webhook_configured: boolean;
+  operating_mode?: "normal" | "degraded";
   observed_at: number;
   data_age_ms: number;
   orderbook_fresh?: boolean;
@@ -135,6 +136,7 @@ export async function fetchModFlowSignals(): Promise<ModFlowSignalSnapshot> {
   if (!payload || typeof payload !== "object") throw new Error("ModFlow returned an invalid response");
   const data = payload as Record<string, unknown>;
   if (data.ok !== true || data.engine !== "modflow" || data.symbol !== "XAUUSD" ||
+      !["normal", "degraded"].includes(String(data.operating_mode)) ||
       !Array.isArray(data.signals) || !Array.isArray(data.pending_events) || typeof data.observed_at !== "number" ||
       typeof data.data_age_ms !== "number" || data.data_age_ms > 180_000) {
     throw new Error("ModFlow response failed identity or market-data freshness validation");
