@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isOpenSignal, isTargetHit, statusLabel, shouldFailModFlowScan, shouldReapStaleScanLock } from "../src/lib/signal-policy.ts";
-import { hasActualPrint, macroDirectionFor, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, scoreNewsReaction } from "../src/lib/news-rules.ts";
+import { hasActualPrint, macroDirectionFor, predictionFor, REACTION_BAR_MS, REACTION_WINDOW_MS, sameNewsMarketSource, scoreNewsReaction } from "../src/lib/news-rules.ts";
 import { getWeekendPerformanceSlot } from "../src/lib/market-schedule.ts";
 
 const start = new Date("2026-11-24T10:00:00Z");
@@ -98,6 +98,12 @@ test("trade balance and deficit releases use the correct USD direction while amb
   assert.equal(macroDirectionFor({ ...data, title: "Business Inventories", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);
   assert.equal(macroDirectionFor({ ...data, title: "Import Prices m/m", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);
   assert.equal(macroDirectionFor({ ...data, title: "Export Prices m/m", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);
+});
+
+test("news outcomes are graded only against the exact prediction Gold feed", () => {
+  assert.equal(sameNewsMarketSource("Binance USDⓈ-M XAUUSDT · XAUUSDT", "Binance USDⓈ-M XAUUSDT · XAUUSDT"), true);
+  assert.equal(sameNewsMarketSource("Binance USDⓈ-M XAUUSDT · XAUUSDT", "Hyperliquid xyz:GOLD · XAUUSDT"), false);
+  assert.equal(sameNewsMarketSource(undefined, "Binance USDⓈ-M XAUUSDT · XAUUSDT"), false);
 });
 
 test("news outcomes use completed closes at both reaction-window boundaries", () => {
