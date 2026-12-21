@@ -243,12 +243,14 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
   if (data.ok !== true || data.engine !== "modflow" || data.symbol !== "XAUUSD" ||
       data.provider_symbol !== "XAUUSDT" || typeof data.source !== "string" ||
       data.timeframe !== "1m" || !["normal", "degraded"].includes(String(data.operating_mode)) ||
+      typeof data.orderbook_fresh !== "boolean" ||
       typeof data.observed_at !== "number" || !Number.isFinite(data.observed_at) ||
       typeof data.data_age_ms !== "number" || !Number.isFinite(data.data_age_ms) ||
       typeof data.current_price !== "number" || !Number.isFinite(data.current_price) || data.current_price <= 0 ||
       typeof data.last_tick_at !== "number" || !Number.isFinite(data.last_tick_at) ||
       data.data_age_ms < 0 || data.data_age_ms > 180_000 ||
       data.last_tick_at > now + 5_000 || now - data.last_tick_at > 180_000 ||
+      Math.abs(data.observed_at - data.last_tick_at) > 1_000 ||
       Math.abs((now - data.last_tick_at) - data.data_age_ms) > 15_000 ||
       !Array.isArray(data.candles)) {
     throw new Error("ModFlow market data failed identity, timeframe or freshness validation");
@@ -265,6 +267,7 @@ export async function fetchModFlowAnalysisMarketData(): Promise<ModFlowAnalysisM
     throw new Error("ModFlow returned malformed, unordered or insufficient candle history");
   }
   const book = data.orderbook as ModFlowAnalysisMarketData["orderbook"];
+  if ((data.orderbook_fresh === true) !== (book !== null)) throw new Error("ModFlow order-book freshness flag does not match its payload");
   if (book !== null && (!book || typeof book !== "object" || typeof book.timestamp_ms !== "number" ||
       !Number.isFinite(book.timestamp_ms) || book.timestamp_ms > now + 5_000 ||
       now - book.timestamp_ms < 0 || now - book.timestamp_ms > 60_000 ||
