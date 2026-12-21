@@ -56,7 +56,7 @@ test("only comparable directional inputs qualify for a news prediction", () => {
 });
 
 test("news timeframes aggregate complete candles from the same ModFlow Gold feed", async () => {
-  const { aggregateModFlowCandles } = await import("../src/lib/news-analysis.ts");
+  const { aggregateModFlowCandles } = await import("../src/lib/news-candles.ts");
   const rows = Array.from({ length: 60 }, (_, index) => ({
     timestamp_ms: index * 60_000,
     open: 2300 + index,
