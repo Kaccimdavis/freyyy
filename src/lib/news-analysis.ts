@@ -51,7 +51,16 @@ function fredTrendSpec(event: EconomicEvent): FredTrendSpec | null {
   if (/import prices/.test(title)) return { series: "IR", label: "Import price index", mode: "display-only" };
   if (/export prices/.test(title)) return { series: "IQ", label: "Export price index", mode: "display-only" };
   if (/retail sales/.test(title)) return { series: "RSAFS", label: "Retail sales trend", mode: "monthly-change" };
-  if (/inventor/.test(title)) return { series: "BUSINV", label: "Business inventories", mode: "display-only" };
+  if (/industrial production/.test(title)) return { series: "INDPRO", label: "Industrial production trend", mode: "monthly-change" };
+  if (/durable goods/.test(title)) return { series: "DGORDER", label: "Durable goods orders trend", mode: "monthly-change" };
+  if (/housing starts/.test(title)) return { series: "HOUST", label: "Housing starts trend", mode: "monthly-change" };
+  if (/building permits/.test(title)) return { series: "PERMIT", label: "Building permits trend", mode: "monthly-change" };
+  if (/personal income/.test(title)) return { series: "PI", label: "Personal income trend", mode: "monthly-change" };
+  if (/michigan.*sentiment/.test(title)) return { series: "UMCSENT", label: "Michigan consumer sentiment", mode: "level" };
+  if (/retail inventor/.test(title)) return { series: "RETAILIMSA", label: "Retail inventories", mode: "display-only" };
+  if (/wholesale inventor/.test(title)) return { series: "WHLSLRIMSA", label: "Wholesale inventories", mode: "display-only" };
+  if (/business inventor/.test(title)) return { series: "BUSINV", label: "Business inventories", mode: "display-only" };
+  if (/inventor/.test(title)) return null;
   return null;
 }
 
