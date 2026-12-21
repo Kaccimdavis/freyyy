@@ -94,6 +94,7 @@ test("recent economic trend calculations compare acceleration and year-over-year
 test("trade balance and deficit releases use the correct USD direction while ambiguous releases remain NO CALL", () => {
   assert.equal(macroDirectionFor({ ...data, title: "Trade Balance", category: "General", forecast: "-65B", previous: "-70B" }).direction, "SELL");
   assert.equal(macroDirectionFor({ ...data, title: "Trade Deficit", category: "General", forecast: "65B", previous: "60B" }).direction, "BUY");
+  assert.equal(macroDirectionFor({ ...data, title: "Trade Deficit", category: "General", forecast: "-65B", previous: "-70B" }).direction, "SELL");
   assert.equal(macroDirectionFor({ ...data, title: "Business Inventories", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);
   assert.equal(macroDirectionFor({ ...data, title: "Import Prices m/m", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);
   assert.equal(macroDirectionFor({ ...data, title: "Export Prices m/m", category: "General", forecast: "0.2%", previous: "0.1%" }).direction, null);
