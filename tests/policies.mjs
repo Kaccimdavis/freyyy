@@ -55,6 +55,32 @@ test("only comparable directional inputs qualify for a news prediction", () => {
   assert.equal(hasActualPrint({ ...data, actual: "0.2%" }), true);
 });
 
+test("news timeframes aggregate complete candles from the same ModFlow Gold feed", async () => {
+  const { aggregateModFlowCandles } = await import("../src/lib/news-analysis.ts");
+  const rows = Array.from({ length: 60 }, (_, index) => ({
+    timestamp_ms: index * 60_000,
+    open: 2300 + index,
+    high: 2301 + index,
+    low: 2299 + index,
+    close: 2300.5 + index,
+    volume: 2,
+    buy_volume: 1.2,
+    sell_volume: 0.8,
+  }));
+  const h1 = aggregateModFlowCandles(rows, 60);
+  const m15 = aggregateModFlowCandles(rows, 15);
+  const m5 = aggregateModFlowCandles(rows, 5);
+  assert.equal(h1.length, 1);
+  assert.equal(m15.length, 4);
+  assert.equal(m5.length, 12);
+  assert.equal(h1[0].open, 2300);
+  assert.equal(h1[0].close, 2359.5);
+  assert.equal(h1[0].volume, 120);
+  assert.equal(h1[0].buyVolume, 72);
+  assert.equal(h1[0].sellVolume, 48);
+  assert.equal(aggregateModFlowCandles(rows.slice(1), 60).length, 0);
+});
+
 test("trade balance and deficit releases use the correct USD direction while ambiguous releases remain NO CALL", () => {
   assert.equal(macroDirectionFor({ ...data, title: "Trade Balance", category: "General", forecast: "-65B", previous: "-70B" }).direction, "SELL");
   assert.equal(macroDirectionFor({ ...data, title: "Trade Deficit", category: "General", forecast: "65B", previous: "60B" }).direction, "BUY");
