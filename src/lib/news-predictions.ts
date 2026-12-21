@@ -5,7 +5,7 @@ import { fetchEconomicCalendar, type EconomicCalendarResult, type EconomicEvent 
 import { fetchModFlowAnalysisMarketData } from "./modflow-client";
 import { aggregateModFlowCandles } from "./news-candles";
 import { analyseNewsCheckpoint, type NewsAnalysisEvidence, type NewsCheckpoint } from "./news-analysis";
-import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionRationale, sameNewsMarketSource, scoreNewsReaction } from "./news-rules";
+import { FLAT_MOVE_THRESHOLD_PCT, hasActualPrint, predictionFor, predictionRationale, sameNewsMarketSource, scoreNewsReaction } from "./news-rules";
 
 const LOOKBACK_MS = 15 * 86_400_000;
 const RETRY_MS = 5 * 60_000;
@@ -46,9 +46,10 @@ export async function processNewsPredictionCheckpoints(feed: EconomicCalendarRes
   const candidates = feed.events.filter((event) =>
     event.currency.trim().toUpperCase() === "USD" &&
     (event.impact === "High" || event.impact === "Medium") &&
+    predictionFor(event) !== null &&
     event.timestamp > now - CHECKPOINT_WINDOW_MS && event.timestamp - now <= 3 * 60 * 60_000 + CHECKPOINT_WINDOW_MS &&
     (!hasActualPrint(event) || event.timestamp <= now)
-  ).slice(0, 5);
+  );
 
   let completed = 0;
   for (const event of candidates) {
