@@ -242,7 +242,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   const fvg = fairValueGap(m5Candles);
 
   const modflowEvents = modflow ? [...modflow.signals, ...modflow.pending_events]
-    .filter((item) => item.symbol === "XAUUSDT" && Date.now() - item.timestamp_ms >= 0 && Date.now() - item.timestamp_ms <= 180_000)
+    .filter((item) => macro.direction !== null && item.symbol === "XAUUSDT" && Date.now() - item.timestamp_ms >= 0 && Date.now() - item.timestamp_ms <= 180_000)
     .sort((a, b) => b.timestamp_ms - a.timestamp_ms) : [];
   const matchingFlow = modflowEvents.find((item) => item.direction === (macro.direction === "BUY" ? "buy" : "sell") && item.composite_score >= 80);
   const flowDirection = matchingFlow ? (matchingFlow.direction === "buy" ? "BUY" : "SELL") : null;
@@ -285,7 +285,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     : 0;
 
   const requiredData = Boolean(flowMarket && flowMarket.data_age_ms >= 0 && flowMarket.data_age_ms <= 180_000 && flowMarket.operating_mode === "normal" && flowMarket.orderbook_fresh === true && h1Candles.length >= 15 && m15Candles.length >= 15 && m5Candles.length >= 15);
-  const fedAligned = fed.direction === macro.direction;
+  const fedAligned = fed.direction === null || fed.direction === macro.direction;
   const trendAligned = trend.direction === null || trend.direction === macro.direction;
   const marketAligned = h1Bias === macro.direction && m15Bias === macro.direction && m5Momentum === macro.direction;
   const modflowAligned = modflowConfirmed && flowDirection === macro.direction;
@@ -303,9 +303,10 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   ];
 
   const dataStatus = !requiredData || !modflow || !flowMarket ? "UNAVAILABLE" : !modflowConfirmed ? "DEGRADED" : "LIVE";
-  const recentRanges = m5Candles.slice(-14).map((candle) => candle.high - candle.low);
-  const averageRange = recentRanges.length ? recentRanges.reduce((sum, range) => sum + range, 0) / recentRanges.length : 0;
-  const latestRangeRatio = averageRange > 0 ? (recentRanges.at(-1) ?? 0) / averageRange : null;
+  const recentRanges = m5Candles.slice(-15).map((candle) => candle.high - candle.low);
+  const baselineRanges = recentRanges.slice(0, -1);
+  const averageRange = baselineRanges.length ? baselineRanges.reduce((sum, range) => sum + range, 0) / baselineRanges.length : 0;
+  const latestRangeRatio = averageRange > 0 && recentRanges.length >= 15 ? (recentRanges.at(-1) ?? 0) / averageRange : null;
   const volatilityText = latestRangeRatio === null ? "UNAVAILABLE" : latestRangeRatio >= 1.8 ? `EXPANDED · ${latestRangeRatio.toFixed(2)}× recent average` : latestRangeRatio <= 0.6 ? `COMPRESSED · ${latestRangeRatio.toFixed(2)}× recent average` : `NORMAL · ${latestRangeRatio.toFixed(2)}× recent average`;
   const positioningText = !book ? "Fresh L2 depth unavailable; open interest/COT positioning not supplied." : bidSize > 0 && askSize > 0 ? `Top-10 L2 bid/ask depth ratio ${(bidSize / askSize).toFixed(2)}; confirmation threshold is 1.15 / 0.87. Venue-specific, not global open interest or COT.` : "L2 depth unavailable; open interest/COT positioning not supplied.";
   return {
