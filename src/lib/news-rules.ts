@@ -1,10 +1,11 @@
 import type { Candle, EconomicEvent } from "@/lib/market-data";
 
-export const REACTION_WINDOW_MS = 2 * 60 * 60_000;
+export const REACTION_WINDOW_MS = 5 * 60_000;
 export const REACTION_BAR_MS = 5 * 60_000;
+export const FLAT_MOVE_THRESHOLD_PCT = 0.02;
 
 function comparable(raw: string) {
-  const match = raw.trim().replace(/[−–]/g, "-").replaceAll(",", "").match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([%KMBT])?$/i);
+  const match = raw.trim().replace(/[−–]/g, "-").replaceAll(",", "").replace(/[$€£]/g, "").match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([%KMBT])?$/i);
   if (!match) return null;
   const unit = match[2]?.toUpperCase() ?? "";
   const multiplier: Record<string, number> = { K: 1000, M: 1e6, B: 1e9, T: 1e12 };
@@ -12,14 +13,49 @@ function comparable(raw: string) {
   return Number.isFinite(value) ? { value, percent: unit === "%" } : null;
 }
 
+export function macroDirectionFor(event: EconomicEvent): { direction: "BUY" | "SELL" | null; explanation: string } {
+  const title = event.title.toLowerCase();
+  const forecast = comparable(event.forecast);
+  const previous = comparable(event.previous);
+  if (!forecast || !previous || forecast.percent !== previous.percent) {
+    return { direction: null, explanation: "Forecast and previous values are missing or use incompatible units." };
+  }
+  const delta = forecast.value - previous.value;
+  if (Math.abs(delta) < 1e-9) return { direction: null, explanation: "Forecast is unchanged from the previous reading." };
+  if (/inventor/.test(title)) {
+    return { direction: null, explanation: "Inventory releases are not assigned a direct USD/gold direction: builds and draws can reflect supply, demand, or seasonal effects." };
+  }
+  if (/import prices|export prices|import price index|export price index/.test(title)) {
+    return { direction: null, explanation: "Import/export price changes have competing inflation, growth, and terms-of-trade effects. A directional call needs a verified market-implied Fed repricing signal." };
+  }
+  const explicitDeficit = /deficit/.test(title);
+  const tradeBalance = /trade balance/.test(title);
+  const inverse = /unemployment|jobless|claims/.test(title);
+  const usdSupportive = explicitDeficit ? Math.abs(forecast.value) < Math.abs(previous.value) : tradeBalance ? delta > 0 : inverse ? delta < 0 : delta > 0;
+  const direction = usdSupportive ? "SELL" : "BUY";
+  const comparison = delta > 0 ? "above" : "below";
+  const driver = explicitDeficit
+    ? "A smaller deficit is treated as USD-supportive."
+    : tradeBalance
+      ? "A higher trade balance is treated as USD-supportive."
+      : inverse
+        ? "A lower unemployment/claims reading is treated as USD-supportive."
+        : "A higher reading is treated as USD-supportive for this indicator.";
+  return {
+    direction,
+    explanation: `Calendar consensus/forecast (${event.forecast}) is ${comparison} the previous reading (${event.previous}). ${driver} This is a directional macro hypothesis, not the actual release surprise.`,
+  };
+}
+
 /** Make a conditional directional call only for comparable, supported USD data. */
 export function predictionFor(event: EconomicEvent): "BUY" | "SELL" | null {
   if (event.currency !== "USD" || (event.impact !== "High" && event.impact !== "Medium")) return null;
   const title = event.title.toLowerCase();
   const family = event.category;
-  if (!(family === "Inflation" || family === "Employment" || family === "Growth" || /consumer confidence/.test(title))) return null;
-  // Exclude balances and mixed releases where a larger figure is not a reliable directional input.
-  if (/(trade balance|inventor|deficit|import prices|export prices)/.test(title)) return null;
+  if (!(family === "Central Bank" || family === "Rates" || family === "Inflation" || family === "Employment" || family === "Growth" || /consumer confidence|trade balance|trade deficit/.test(title))) return null;
+  // Inventory and cross-border price releases have mixed effects; trade balance/deficit
+  // releases are tradable and use their dedicated sign-aware rules in macroDirectionFor.
+  if (/(inventor|import prices|export prices)/.test(title)) return null;
   const forecast = comparable(event.forecast);
   const prior = comparable(event.previous);
   if (!forecast || !prior || forecast.percent !== prior.percent) return null;
@@ -66,17 +102,21 @@ export function hasActualPrint(event: EconomicEvent) {
   return value !== "" && !/^(?:—|–|-|pending|n\/a|na)$/i.test(value);
 }
 
-/** Compare the same two completed five-minute closes for every prediction; never substitute a current quote. */
+export function sameNewsMarketSource(expected: string | undefined, current: string | undefined): boolean {
+  return Boolean(expected && current && expected.trim() === current.trim());
+}
+
+/** Confirm against the first completed five-minute Gold candle after release; never substitute a live quote. */
 export function scoreNewsReaction(candles: ReadonlyMap<number, Candle>, releaseAt: number, direction: "BUY" | "SELL", now: number) {
-  const end = releaseAt + REACTION_WINDOW_MS;
-  if (now < end) return null;
-  const closeAtOrBefore = (timestamp: number) => candles.get(Math.floor(timestamp / REACTION_BAR_MS) * REACTION_BAR_MS - REACTION_BAR_MS)?.close;
-  const before = closeAtOrBefore(releaseAt);
-  const after = closeAtOrBefore(end);
+  const afterBarStart = Math.floor(releaseAt / REACTION_BAR_MS) * REACTION_BAR_MS;
+  const confirmationAt = afterBarStart + REACTION_BAR_MS;
+  if (now < confirmationAt) return null;
+  const before = candles.get(afterBarStart - REACTION_BAR_MS)?.close;
+  const after = candles.get(afterBarStart)?.close;
   if (before === undefined || after === undefined || !Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after <= 0) return null;
   const movePct = ((after - before) / before) * 100;
   // A published BUY/SELL is graded against the observed direction. NO_CALL is reserved for records with no directional prediction.
   const matched = direction === "BUY" ? movePct > 0 : movePct < 0;
-  const outcome = matched ? "MATCHED" : "OPPOSITE";
+  const outcome = Math.abs(movePct) < FLAT_MOVE_THRESHOLD_PCT ? "FLAT" : matched ? "MATCHED" : "OPPOSITE";
   return { outcome, movePct } as const;
 }

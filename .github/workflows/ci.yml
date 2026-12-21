@@ -11,6 +11,7 @@ on:
       - fix/background-push-production
       - feature/freyr-publication-weekend-strategies
       - integration/unified-vercel-ecosystem-ui
+      - feat/institutional-news-engine-20261220
 
 jobs:
   validate:

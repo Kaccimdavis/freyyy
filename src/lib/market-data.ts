@@ -1095,7 +1095,7 @@ function classifyCalendarEvent(title: string, currency: string): {
     category = "Inflation";
   } else if (/(non-farm|nfp|payroll|unemployment|employment|jobless|claims|adp|jolts|earnings)/.test(t)) {
     category = "Employment";
-  } else if (/(gdp|retail sales|pmi|ism|manufacturing|services|industrial|durable|trade balance)/.test(t)) {
+  } else if (/(gdp|retail sales|pmi|ism|manufacturing|services|industrial|durable|trade balance|trade deficit)/.test(t)) {
     category = "Growth";
   } else if (/(confidence|sentiment|consumer|housing|home sales)/.test(t)) {
     category = "Sentiment";

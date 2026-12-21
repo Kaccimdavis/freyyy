@@ -6,7 +6,9 @@ import { type EconomicEvent } from "@/lib/market-data";
 import { Chip, DataStatusBadge, EmptyState, ErrorBanner, PageHero, PanelSkeleton, SectionLabel, SegmentedControl, cn, formatClock, formatDateTime, formatDayHeading, formatPct } from "@/components/ui/primitives";
 
 type Tab = "predictions" | "calendar" | "history";
-type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string };
+type CheckpointSnapshot = { direction: "BUY" | "SELL" | "NO_CALL"; score: number; macro?: { trend?: { direction: "BUY" | "SELL" | null; source: string; explanation: string } }; modflow: { confirmed: boolean; explanation: string }; fed: { source: string; explanation: string }; market: { source: string; h1: string; m15: string; m5: string; liquidity: string; orderBlocks: string; fairValueGaps: string; positioning: string; volatility: string } };
+type NewsAudit = { actual?: string; stages?: Partial<Record<"3H" | "2H" | "1H", CheckpointSnapshot>> };
+type Prediction = { eventKey: string; title: string; releaseAt: string; direction: "BUY" | "SELL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; analysisAudit?: NewsAudit | null };
 type HistoryItem = Omit<Prediction, "currency" | "impact" | "direction"> & { direction: "BUY" | "SELL" | "NO_CALL"; currency: string; impact: string; forecast: string; previous: string; rationale: string; publishedAt: string; outcome: "PENDING" | "MATCHED" | "OPPOSITE" | "FLAT" | "NO_CALL" | "UNAVAILABLE"; movePct: number | null };
 type CalendarData = { events: EconomicEvent[]; status: string; error?: string; fetchedAt: string };
 type NewsData = { predictions?: Prediction[]; history?: HistoryItem[]; events?: EconomicEvent[]; status?: string; error?: string; fetchedAt?: string };
@@ -14,7 +16,7 @@ type NewsData = { predictions?: Prediction[]; history?: HistoryItem[]; events?: 
 const SECTIONS: Array<{ value: Tab; label: string }> = [{ value: "predictions", label: "Predictions" }, { value: "calendar", label: "Calendar" }, { value: "history", label: "History" }];
 const OUTCOMES = {
   MATCHED: { label: "HIT", tone: "bull" }, OPPOSITE: { label: "MISS", tone: "bear" },
-  NO_CALL: { label: "NO CALL", tone: "neutral" }, FLAT: { label: "MISS", tone: "bear" }, PENDING: { label: "Awaiting result", tone: "neutral" },
+  NO_CALL: { label: "NO CALL", tone: "neutral" }, FLAT: { label: "FLAT", tone: "neutral" }, PENDING: { label: "Awaiting result", tone: "neutral" },
   UNAVAILABLE: { label: "Data unavailable", tone: "neutral" },
 } as const;
 
@@ -53,9 +55,22 @@ function Figures({ forecast, previous, actual }: { forecast: string; previous: s
   </dl>;
 }
 
+function CheckpointEvidence({ audit }: { audit?: NewsAudit | null }) {
+  const checkpoints = (["3H", "2H", "1H"] as const).flatMap((stage) => audit?.stages?.[stage] ? [[stage, audit.stages[stage]] as const] : []);
+  if (!checkpoints.length && !audit?.actual) return null;
+  return <div className="mt-4 rounded-xl border border-ink/[0.08] p-3">
+    {audit?.actual && <p className="mb-3 text-[12px] text-ink">Actual release: <strong className="font-semibold tabular-nums">{audit.actual}</strong></p>}
+    {checkpoints.length > 0 && <><p className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PRE-RELEASE CHECKPOINTS · CONFLUENCE SCORE, NOT WIN PROBABILITY</p><div className="grid grid-cols-3 gap-2">{checkpoints.map(([stage, evidence]) => <div key={stage} className="rounded-lg bg-ink/[0.035] p-2"><p className="text-[10px] text-ink-tertiary">{stage}</p><p className="mt-1 text-[12px] font-semibold text-ink">{evidence.direction === "NO_CALL" ? "NO CALL" : evidence.direction}</p><p className="mt-0.5 text-[11px] tabular-nums text-ink-secondary">{evidence.score}/100</p><p className="mt-1 text-[10px] text-ink-tertiary">{evidence.modflow.confirmed ? "ModFlow confirmed" : "ModFlow blocked"}</p><p className="mt-2 text-[10px] leading-relaxed text-ink-secondary">H1 {evidence.market.h1} · M15 {evidence.market.m15} · M5 {evidence.market.m5}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Gold feed: {evidence.market.source}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Liquidity: {evidence.market.liquidity} · OB: {evidence.market.orderBlocks} · FVG: {evidence.market.fairValueGaps}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Volatility: {evidence.market.volatility}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Positioning: {evidence.market.positioning}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Recent macro trend: {evidence.macro?.trend?.explanation ?? "No trend snapshot recorded."}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Trend source: {evidence.macro?.trend?.source ?? "—"}</p><p className="mt-1 text-[10px] leading-relaxed text-ink-tertiary">Fed context: {evidence.fed.source}</p></div>)}</div></>}
+    {checkpoints.length > 0 && <p className="mt-3 text-[10px] leading-relaxed text-ink-tertiary">L2 positioning and M5 volatility are recorded in the checkpoint audit. The L2 snapshot is venue-specific and is not global open interest or COT data.</p>}
+  </div>;
+}
+
 function modelLabel(title: string) {
   const value = title.toLowerCase();
   if (value.includes("cpi")) return "CPI LEAN MODEL";
+  if (/trade balance|trade deficit|deficit/.test(value)) return "TRADE BALANCE MODEL";
+  if (/inventor/.test(value)) return "INVENTORY REVIEW";
+  if (/import prices|export prices/.test(value)) return "TRADE PRICE REVIEW";
   if (value.includes("ppi")) return "PPI LEAN MODEL";
   if (/payroll|employment|unemployment|jobless|claims|wages/.test(value)) return "EMPLOYMENT LEAN MODEL";
   if (/gdp|retail sales|industrial production/.test(value)) return "GROWTH LEAN MODEL";
@@ -80,9 +95,10 @@ function PredictionModelCard({ item, timezone, onShare }: { item: Prediction; ti
     <div className="border-t border-ink/[0.08] px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">PREDICTION EXPLANATION</span>
-        <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">Rule-based lean</span>
+        <span className="rounded-full border border-outline px-2.5 py-1 text-[10px] text-ink-secondary">80/100 confluence gate</span>
       </div>
       <p className="mt-3 text-[13px] leading-relaxed text-ink">{item.rationale}</p>
+      <CheckpointEvidence audit={item.analysisAudit} />
       <div className="my-4 border-t border-ink/[0.08]" />
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.16em] text-ink-secondary">LEADING INPUT</span>
@@ -96,7 +112,7 @@ function PredictionModelCard({ item, timezone, onShare }: { item: Prediction; ti
         <span title={usdHot ? "The model treats this comparison as supportive of a firmer US dollar." : "The model treats this comparison as supportive of a softer US dollar."} className={cn("shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold", usdHot ? "border-bear/30 bg-bear/10 text-bear" : "border-bull/30 bg-bull/10 text-bull")}>{usdHot ? "Hot" : "Cool"}</span>
       </div>
       <div className="my-4 border-t border-ink/[0.08]" />
-      <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release estimate based on the forecast compared with the previous reading. Hot means the model expects a firmer USD (gold SELL); cool means a softer USD (gold BUY). The actual release and market reaction can differ.</p>
+      <p className="text-[11.5px] leading-relaxed text-ink-secondary">Pre-release decision combines calendar consensus versus the previous reading, a 2-year Treasury yield proxy, H1/M15/M5 structure and independent ModFlow confirmation. The 80/100 score is a rule-based evidence score, not a calibrated probability of success.</p>
     </div>
   </details>;
 }
@@ -144,7 +160,14 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
   }, [tab, revision]);
 
   const predictions = useMemo(() => groupByDay(data.predictions?.predictions ?? [], (item) => item.releaseAt, timezone), [data.predictions, timezone]);
-  const history = useMemo(() => groupByDay(data.history?.history ?? [], (item) => item.releaseAt, timezone), [data.history, timezone]);
+  const historyItems = data.history?.history ?? [];
+  const history = useMemo(() => groupByDay(historyItems, (item) => item.releaseAt, timezone), [historyItems, timezone]);
+  const historyWins = historyItems.filter((item) => item.outcome === "MATCHED").length;
+  const historyMisses = historyItems.filter((item) => item.outcome === "OPPOSITE").length;
+  const historyFlats = historyItems.filter((item) => item.outcome === "FLAT").length;
+  const historyResolved = historyWins + historyMisses;
+  const historyNoCalls = historyItems.filter((item) => item.outcome === "NO_CALL").length;
+  const historyHitRate = historyResolved ? Math.round((historyWins / historyResolved) * 100) : null;
   const calendar: CalendarData | undefined = data.calendar?.events ? { events: data.calendar.events, status: data.calendar.status ?? "UNAVAILABLE", fetchedAt: data.calendar.fetchedAt ?? "", error: data.calendar.error } : undefined;
   const scheduleEvents = useMemo(() => (calendar?.events ?? []).filter((event) => (event.impact === "High" || event.impact === "Medium") && event.currency.trim().toUpperCase() === "USD"), [calendar]);
   const schedule = groupByDay(scheduleEvents, (item) => item.timestamp, timezone);
@@ -225,6 +248,7 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
         </section>
       ) : (
         <section aria-label="Prediction history" className="space-y-5 sm:space-y-6">
+          {historyItems.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RECENT HIT RATE</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyHitRate === null ? "—" : `${historyHitRate}%`}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">RECENT RESOLVED</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyResolved}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">NO CALLS</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyNoCalls}</p></div><div className="freyr-panel rounded-2xl p-3"><p className="text-[10px] text-ink-secondary">FLAT</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{historyFlats}</p></div></div>}
           {history.length === 0 ? <EmptyState title="No prediction outcomes yet" description="Only predictions published before their release enter this history. Older events are not backfilled." /> : history.map(([day, list]) => (
             <section key={day} className="space-y-2.5">
               <SectionLabel>{day}</SectionLabel>
@@ -234,14 +258,15 @@ export function CalendarView({ timezone, navigation }: { timezone: string; navig
                   badge={<Chip tone={outcome.tone}>{outcome.label}</Chip>}
                   shareAction={item.outcome === "MATCHED" ? <button type="button" title="Share winning prediction" aria-label="Share winning prediction" className="freyr-icon-button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void sharePrediction(item, "HIT"); }}><Share2 size={15} aria-hidden="true" /></button> : undefined}
                   detailLine={<>{item.direction === "NO_CALL" ? "No directional call" : `Gold ${item.direction.toLowerCase()}`}{item.movePct !== null && <><span aria-hidden="true"> · </span><span className="tabular-nums">{formatPct(item.movePct)} move</span></>}</>}>
-                  <Figures forecast={item.forecast} previous={item.previous} />
+                  <Figures forecast={item.forecast} previous={item.previous} actual={item.analysisAudit?.actual} />
                   <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{item.rationale}</p>
+                  <CheckpointEvidence audit={item.analysisAudit} />
                   <p className="mt-3 text-ink-secondary">Published {formatDateTime(item.publishedAt, timezone, { short: true })}. {item.direction === "NO_CALL" ? "Freyr did not issue a directional gold prediction for this release." : item.outcome === "PENDING" ? "The two-hour reaction window hasn’t closed yet." : item.outcome === "UNAVAILABLE" ? "Gold candles for this window aren’t available yet." : "Compared completed gold candles before the release and two hours after."}</p>
                 </ReleaseCard>;
               })}
             </section>
           ))}
-          {history.length > 0 && <p className="news-note">HIT means gold moved in the published direction. MISS means it did not. NO CALL is reserved for releases where Freyr published no directional prediction.</p>}
+          {history.length > 0 && <p className="news-note">HIT means gold moved in the published direction. MISS means it moved in the opposite direction. FLAT means the two-hour move stayed below 0.02%. NO CALL means no directional prediction was published.</p>}
         </section>
       )}
     </div>

@@ -6,6 +6,7 @@ import { db, pool } from "@/db";
 import { alerts, pushDeliveries, pushSubscriptions, signals, users } from "@/db/schema";
 import { fetchEconomicCalendar } from "@/lib/market-data";
 import { getWeekendPerformanceSlot } from "@/lib/market-schedule";
+import { processNewsPredictionCheckpoints, settleNewsPredictions } from "@/lib/news-predictions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,11 +52,18 @@ export async function GET(req: NextRequest) {
     let sentPush = 0;
     let failedPush = 0;
 
-    // Economic-calendar notices are informational. All price analysis, trade decisions,
-    // signal invalidation and trade lifecycle management belong to ModFlow.
     const calendar = await fetchEconomicCalendar().catch((error) => {
       console.error("Economic calendar unavailable:", error);
       return null;
+    });
+    const newsCheckpoints = calendar
+      ? await processNewsPredictionCheckpoints(calendar).catch((error) => {
+          console.error("Staged news prediction processing failed:", error);
+          return 0;
+        })
+      : 0;
+    await settleNewsPredictions().catch((error) => {
+      console.error("News prediction settlement failed:", error);
     });
 
     for (const user of allUsers) {
@@ -244,6 +252,7 @@ export async function GET(req: NextRequest) {
       scannedUsers,
       createdAlerts,
       createdWeeklyReports,
+      newsCheckpoints,
       sentPush,
       failedPush,
       pushConfigured,
