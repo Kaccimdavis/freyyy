@@ -12,7 +12,7 @@ export interface NewsAnalysisEvidence {
   checkpoint: NewsCheckpoint;
   releaseAt: number;
   evaluatedAt: number;
-  macro: { direction: "BUY" | "SELL" | null; explanation: string; consensus: string; previous: string };
+  macro: { direction: "BUY" | "SELL" | null; explanation: string; consensus: string; previous: string; trend: EconomicTrend };
   fed: { direction: "BUY" | "SELL" | null; explanation: string; source: string };
   market: {
     source: string;
@@ -28,6 +28,111 @@ export interface NewsAnalysisEvidence {
   modflow: { confirmed: boolean; direction: "BUY" | "SELL" | null; score: number | null; explanation: string };
   reasons: string[];
   dataStatus: "LIVE" | "DEGRADED" | "UNAVAILABLE";
+}
+
+type FredTrendMode = "level" | "monthly-change" | "yoy" | "quarterly" | "display-only";
+type FredTrendSpec = { series: string; label: string; mode: FredTrendMode; inverse?: boolean };
+type FredObservation = { date: string; value: number };
+type EconomicTrend = { direction: "BUY" | "SELL" | null; source: string; explanation: string };
+
+const FRED_TREND_CACHE = new Map<string, { at: number; promise: Promise<FredObservation[]> }>();
+const FRED_TREND_TTL_MS = 6 * 60 * 60_000;
+
+function fredTrendSpec(event: EconomicEvent): FredTrendSpec | null {
+  const title = event.title.toLowerCase();
+  if (/initial jobless|jobless claims/.test(title)) return { series: "ICSA", label: "Initial jobless claims", mode: "level", inverse: true };
+  if (/unemployment rate/.test(title)) return { series: "UNRATE", label: "Unemployment rate", mode: "level", inverse: true };
+  if (/non.?farm|payroll/.test(title)) return { series: "PAYEMS", label: "Nonfarm payroll trend", mode: "monthly-change" };
+  if (/consumer price|cpi/.test(title)) return { series: "CPIAUCSL", label: "Consumer price inflation", mode: "yoy" };
+  if (/ppi/.test(title)) return { series: "PPIACO", label: "Producer price inflation", mode: "yoy" };
+  if (/pce/.test(title)) return { series: "PCEPI", label: "PCE price inflation", mode: "yoy" };
+  if (/gdp/.test(title)) return { series: "GDPC1", label: "Real GDP growth", mode: "quarterly" };
+  if (/trade balance|trade deficit/.test(title)) return { series: "BOPGSTB", label: "US goods and services trade balance", mode: "level" };
+  if (/import prices/.test(title)) return { series: "IR", label: "Import price index", mode: "display-only" };
+  if (/export prices/.test(title)) return { series: "IQ", label: "Export price index", mode: "display-only" };
+  if (/retail sales/.test(title)) return { series: "RSAFS", label: "Retail sales trend", mode: "monthly-change" };
+  if (/inventor/.test(title)) return { series: "BUSINV", label: "Business inventories", mode: "display-only" };
+  return null;
+}
+
+function fetchFredObservations(series: string): Promise<FredObservation[]> {
+  const hit = FRED_TREND_CACHE.get(series);
+  if (hit && Date.now() - hit.at < FRED_TREND_TTL_MS) return hit.promise;
+  const promise = (async () => {
+    const response = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(series)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(6500),
+      headers: { accept: "text/csv" },
+    });
+    if (!response.ok) throw new Error(`FRED ${series} HTTP ${response.status}`);
+    const lines = (await response.text()).trim().split(/\r?\n/).slice(1);
+    return lines.flatMap((line) => {
+      const [date, raw] = line.split(",");
+      const value = Number(raw);
+      return date && raw && raw !== "." && Number.isFinite(value) ? [{ date, value }] : [];
+    });
+  })();
+  FRED_TREND_CACHE.set(series, { at: Date.now(), promise });
+  promise.catch(() => { if (FRED_TREND_CACHE.get(series)?.promise === promise) FRED_TREND_CACHE.delete(series); });
+  return promise;
+}
+
+function trendDelta(observations: FredObservation[], mode: FredTrendMode): number | null {
+  const values = observations.map((item) => item.value);
+  if (mode === "display-only") return null;
+  if (mode === "level") return values.length >= 4 ? values.at(-1)! - values.at(-4)! : null;
+  if (mode === "monthly-change") {
+    if (values.length < 7) return null;
+    const changes = values.slice(1).map((value, index) => value - values[index]);
+    const prior = changes.slice(-6, -3).reduce((sum, value) => sum + value, 0) / 3;
+    const recent = changes.slice(-3).reduce((sum, value) => sum + value, 0) / 3;
+    return recent - prior;
+  }
+  if (mode === "yoy") {
+    if (values.length < 16) return null;
+    const yoy = values.slice(-3).map((value, index) => {
+      const prior = values[values.length - 15 + index];
+      return prior > 0 ? (value / prior - 1) * 100 : NaN;
+    });
+    return Number.isFinite(yoy[2]) && Number.isFinite(yoy[0]) ? yoy[2] - yoy[0] : null;
+  }
+  if (mode === "quarterly") {
+    if (values.length < 6) return null;
+    const growth = values.slice(-4).map((value, index) => {
+      const prior = values[values.length - 5 + index];
+      return prior > 0 ? (value / prior - 1) * 100 : NaN;
+    });
+    return Number.isFinite(growth[3]) && Number.isFinite(growth[0]) ? growth[3] - growth[0] : null;
+  }
+  return null;
+}
+
+async function fetchEconomicTrend(event: EconomicEvent): Promise<EconomicTrend> {
+  const spec = fredTrendSpec(event);
+  if (!spec) return { direction: null, source: "FRED · no mapped series", explanation: "No directly comparable public FRED series is mapped to this release." };
+  try {
+    const observations = await fetchFredObservations(spec.series);
+    const delta = trendDelta(observations, spec.mode);
+    const latest = observations.at(-1);
+    if (!latest || delta === null) {
+      return { direction: null, source: `FRED ${spec.series}`, explanation: `${spec.label}: insufficient recent observations for a trend read.` };
+    }
+    if (spec.mode === "display-only") {
+      return { direction: null, source: `FRED ${spec.series} · ${latest.date}`, explanation: `${spec.label}: recent trend is recorded as context only; it is not assigned a direct USD/gold direction.` };
+    }
+    if (Math.abs(delta) < 1e-9) {
+      return { direction: null, source: `FRED ${spec.series} · ${latest.date}`, explanation: `${spec.label}: broadly unchanged over the recent comparison window.` };
+    }
+    const usdSupportive = spec.inverse ? delta < 0 : delta > 0;
+    const direction = usdSupportive ? "SELL" : "BUY";
+    return {
+      direction,
+      source: `FRED ${spec.series} · ${latest.date}`,
+      explanation: `${spec.label}: the recent trend is ${delta > 0 ? "rising" : "falling"} versus its comparison window; this is supporting macro context, not a release forecast.`,
+    };
+  } catch (error) {
+    return { direction: null, source: `FRED ${spec.series} · unavailable`, explanation: error instanceof Error ? error.message : "Recent economic trend unavailable." };
+  }
 }
 
 async function fetchFedProxy(): Promise<{ direction: "BUY" | "SELL" | null; explanation: string; source: string }> {
@@ -141,7 +246,8 @@ function sumBook(levels: Array<{ price: number; quantity: number }>) {
 export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: NewsCheckpoint): Promise<NewsAnalysisEvidence> {
   const evaluatedAt = Date.now();
   const macro = macroDirectionFor(event);
-  const { fed, modflow, flowMarket } = await loadSharedInputs();
+  const [trend, shared] = await Promise.all([fetchEconomicTrend(event), loadSharedInputs()]);
+  const { fed, modflow, flowMarket } = shared;
   // All chart timeframes now come from the same live Gold feed as ModFlow, not a
   // separate PAXG proxy. Incomplete minute buckets are discarded before analysis.
   const minuteCandles = flowMarket?.candles ?? [];
@@ -184,7 +290,8 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
   );
 
   const scoreParts = [
-    [macro.direction, 20],
+    [macro.direction, 15],
+    [trend.direction, 5],
     [fed.direction, 10],
     [h1Bias, 15],
     [m15Bias, 15],
@@ -200,11 +307,13 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
 
   const requiredData = Boolean(flowMarket && flowMarket.data_age_ms >= 0 && flowMarket.data_age_ms <= 180_000 && flowMarket.operating_mode === "normal" && flowMarket.orderbook_fresh === true && h1Candles.length >= 15 && m15Candles.length >= 15 && m5Candles.length >= 15);
   const fedAligned = fed.direction === macro.direction;
+  const trendAligned = trend.direction === null || trend.direction === macro.direction;
   const marketAligned = h1Bias === macro.direction && m15Bias === macro.direction && m5Momentum === macro.direction;
   const modflowAligned = modflowConfirmed && flowDirection === macro.direction;
-  const qualified = Boolean(macro.direction && requiredData && fedAligned && marketAligned && modflowAligned && score >= 80);
+  const qualified = Boolean(macro.direction && requiredData && fedAligned && trendAligned && marketAligned && modflowAligned && score >= 80);
   const reasons = [
     macro.explanation,
+    `Recent economic trend: ${trend.explanation}`,
     fed.explanation,
     `H1 structure: ${h1Bias ?? "NEUTRAL"}.`,
     `M15 structure: ${m15Bias ?? "NEUTRAL"}.`,
@@ -226,7 +335,7 @@ export async function analyseNewsCheckpoint(event: EconomicEvent, checkpoint: Ne
     checkpoint,
     releaseAt: event.timestamp,
     evaluatedAt,
-    macro: { direction: macro.direction, explanation: macro.explanation, consensus: event.forecast, previous: event.previous },
+    macro: { direction: macro.direction, explanation: macro.explanation, consensus: event.forecast, previous: event.previous, trend },
     fed,
     market: {
       source: flowMarket ? `${flowMarket.source} · ${flowMarket.provider_symbol}` : "UNAVAILABLE",
