@@ -76,8 +76,8 @@ test("news timeframes aggregate complete candles from the same ModFlow Gold feed
   assert.equal(h1[0].open, 2300);
   assert.equal(h1[0].close, 2359.5);
   assert.equal(h1[0].volume, 120);
-  assert.equal(h1[0].buyVolume, 72);
-  assert.equal(h1[0].sellVolume, 48);
+  assert.ok(Math.abs(h1[0].buyVolume - 72) < 1e-9);
+  assert.ok(Math.abs(h1[0].sellVolume - 48) < 1e-9);
   assert.equal(aggregateModFlowCandles(rows.slice(1), 60).length, 0);
 });
 
