@@ -131,7 +131,7 @@ export async function getUpcomingPredictions() {
 }
 
 export async function settleNewsPredictions(now = Date.now()) {
-  const matureAt = new Date(now - REACTION_WINDOW_MS);
+
   const calendar = await fetchEconomicCalendar().catch(() => null);
   if (calendar?.status === "LIVE") {
     for (const event of calendar.events.filter((item) => item.timestamp <= now && hasActualPrint(item))) {
@@ -147,7 +147,7 @@ export async function settleNewsPredictions(now = Date.now()) {
     .where(and(eq(newsPredictions.outcome, "PENDING"), lt(newsPredictions.releaseAt, new Date(now - LOOKBACK_MS))));
   const due = await db.select().from(newsPredictions).where(and(
     inArray(newsPredictions.outcome, ["PENDING", "UNAVAILABLE"]), gt(newsPredictions.releaseAt, new Date(now - LOOKBACK_MS)),
-    lte(newsPredictions.releaseAt, matureAt), lt(newsPredictions.publishedAt, newsPredictions.releaseAt),
+    lte(newsPredictions.releaseAt, new Date(now)), lt(newsPredictions.publishedAt, newsPredictions.releaseAt),
     or(isNull(newsPredictions.assessedAt), lt(newsPredictions.assessedAt, new Date(now - RETRY_MS))),
   )).orderBy(asc(newsPredictions.releaseAt)).limit(120);
   if (!due.length) return;
