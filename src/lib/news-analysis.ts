@@ -117,19 +117,26 @@ async function fetchFedProxy(): Promise<{ direction: "BUY" | "SELL" | null; expl
       headers: { accept: "text/csv" },
     });
     if (!response.ok) throw new Error(`FRED HTTP ${response.status}`);
-    const rows = (await response.text()).trim().split(/\r?\n/).slice(1)
-      .map((line) => line.split(",").at(-1)?.trim() ?? "")
-      .filter((value) => value && value !== "." && Number.isFinite(Number(value)))
-      .map(Number);
+    const rows = (await response.text()).trim().split(/\r?\n/).slice(1).flatMap((line) => {
+      const [date, raw] = line.split(",");
+      const value = Number(raw);
+      return date && raw && raw !== "." && Number.isFinite(value) ? [{ date, value }] : [];
+    });
     if (rows.length < 6) throw new Error("Insufficient 2-year yield observations");
-    const change = rows.at(-1)! - rows.at(-6)!;
+    const latest = rows.at(-1)!;
+    const latestDate = new Date(`${latest.date}T00:00:00Z`).getTime();
+    if (!Number.isFinite(latestDate) || Date.now() - latestDate > 5 * 86_400_000) {
+      throw new Error("2-year Treasury yield observations are stale");
+    }
+    const change = latest.value - rows.at(-6)!.value;
+    const source = `FRED DGS2 · ${latest.date} · proxy only`;
     if (Math.abs(change) < 0.025) {
-      return { direction: null, explanation: "The 2-year Treasury yield proxy is broadly unchanged over the latest five observations.", source: "FRED DGS2 · proxy only" };
+      return { direction: null, explanation: "The 2-year Treasury yield proxy is broadly unchanged over the latest five observations.", source };
     }
     return {
       direction: change > 0 ? "SELL" : "BUY",
       explanation: `The 2-year Treasury yield proxy has ${change > 0 ? "risen" : "fallen"} ${Math.abs(change).toFixed(3)} percentage points over the latest five observations; this suggests firmer/softer rate expectations, but is not a direct FedWatch probability.`,
-      source: "FRED DGS2 · proxy only",
+      source,
     };
   } catch (error) {
     return { direction: null, explanation: error instanceof Error ? error.message : "Fed expectations proxy unavailable.", source: "UNAVAILABLE" };
