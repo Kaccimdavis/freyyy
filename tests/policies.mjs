@@ -108,7 +108,7 @@ test("news outcomes are graded only against the exact prediction Gold feed", () 
 
 test("news outcomes use completed closes at both reaction-window boundaries", () => {
   const release = start.getTime();
-  const end = release + REACTION_WINDOW_MS;
+  const end = Math.floor(release / REACTION_BAR_MS) * REACTION_BAR_MS + REACTION_BAR_MS;
   const bars = new Map([
     [release - REACTION_BAR_MS, { close: 3700 }],
     [end - REACTION_BAR_MS, { close: 3675 }],
